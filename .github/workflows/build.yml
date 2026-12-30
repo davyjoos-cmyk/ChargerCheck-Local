@@ -5,8 +5,12 @@ on:
     branches: [main, master]
   workflow_dispatch:
 
+# write is nodig om de release aan te maken.
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: apk
 
 jobs:
   build:
@@ -36,3 +40,17 @@ jobs:
           path: ChargerCheck-Local.apk
           archive: false
           if-no-files-found: error
+
+      # Vaste link naar de nieuwste versie:
+      # https://github.com/davyjoos-cmyk/chargercheck-local/releases/latest/download/ChargerCheck-Local.apk
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v1.0.${{ github.run_number }}
+        run: |
+          # Bij opnieuw uitvoeren van dezelfde run bestaat de release al.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" ChargerCheck-Local.apk --clobber
+          else
+            gh release create "$TAG" ChargerCheck-Local.apk --latest --target "$GITHUB_SHA" --title "ChargerCheck Local $TAG" --notes "Installeer over de vorige versie heen."
+          fi
