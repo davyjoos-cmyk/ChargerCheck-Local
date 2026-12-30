@@ -6,4 +6,8 @@
     <color name="text_primary">#E8EDEA</color>
     <color name="text_secondary">#9DA8A3</color>
     <color name="ripple">#33FFFFFF</color>
+    <color name="grid">#4A5450</color>
+    <color name="warm">#FFB454</color>
+    <color name="hot">#FF7B72</color>
+    <color name="warning_card">#3A2A17</color>
 </resources>
