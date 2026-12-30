@@ -6,7 +6,13 @@ def shot(n):
     i=Image.open(io.BytesIO(d)).convert('RGB'); i.thumbnail((620,1300)); b=io.BytesIO(); i.save(b,'JPEG',quality=70)
     s=base64.b64encode(b.getvalue()).decode()
     for k in range(0,len(s),3000): print(f'SHOT|{n}|{s[k:k+3000]}')
-def ui(): sh('uiautomator dump /sdcard/u.xml'); return sh('cat /sdcard/u.xml')
+def ui():
+    sh('rm -f /sdcard/u.xml'); o=sh('uiautomator dump /sdcard/u.xml 2>&1')
+    if 'dumped' not in o: print('DUMPFOUT',o.strip()[:200])
+    x=sh('cat /sdcard/u.xml')
+    m=re.search(r'text="Wait"[^>]*bounds="\[(\d+),(\d+)\]',x)
+    if m: print('WAIT weggetikt'); sh(f'input tap {int(m[1])+30} {int(m[2])+30}'); time.sleep(1); return ui()
+    return x
 def tap(t):
     for _ in range(4):
         m=re.search(r'text="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'%re.escape(t),ui())
@@ -17,9 +23,10 @@ def tap(t):
 P='be.chargercheck.local'
 def note():
     print('NOTE',re.findall(r'android\.(?:title|text)=String \((.*?)\)',sh(f'dumpsys notification --noredact | grep -A60 "pkg={P}"'))[:4])
+sh('settings put global hide_error_dialogs 1'); sh(f'cmd locale set-app-locales {P} --user 0 --locales nl-BE'); time.sleep(45); sh('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS')
 sh('settings put system screen_off_timeout 600000')
 sh('dumpsys battery unplug'); sh('dumpsys battery set level 54'); sh('dumpsys battery set status 3')
-sh(f'am start -n {P}/.MainActivity'); time.sleep(9); shot('1_live_ontladen')
+sh(f'am start -n {P}/.MainActivity'); time.sleep(9); ui(); shot('1_live_ontladen')
 sh('dumpsys battery set ac 1'); sh('dumpsys battery set status 2'); time.sleep(12)
 for l in range(55,60): sh(f'dumpsys battery set level {l}'); time.sleep(11)
 sh('dumpsys battery set temp 462'); time.sleep(3); shot('2_live_laden_heet')

@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.util.TypedValue
 import android.view.View
 import kotlin.math.abs
 
@@ -29,7 +30,7 @@ class ChartView(context: Context) : View(context) {
         color = context.getColor(R.color.grid)
     }
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = 12 * resources.displayMetrics.scaledDensity
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics)
         color = context.getColor(R.color.text_secondary)
     }
 
