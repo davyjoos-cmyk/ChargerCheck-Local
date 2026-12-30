@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ChargerCheck Local</string>
+
+    <string name="current_flow">Current Flow</string>
+    <string name="battery_level">Battery Level</string>
+    <string name="charging_status">Charging Status</string>
+    <string name="plug_type">Plug Type</string>
+    <string name="voltage">Voltage</string>
+    <string name="temperature">Battery Temperature</string>
+    <string name="health">Battery Health</string>
+    <string name="cycles">Charge Cycles</string>
+    <string name="technology">Battery Technology</string>
+
+    <string name="speed_slow">Slow charging</string>
+    <string name="speed_standard">Standard charging</string>
+    <string name="speed_fast">Fast charging</string>
+    <string name="speed_ultra">Ultra Fast charging</string>
+    <string name="speed_full">Battery full</string>
+    <string name="speed_unplugged">Running on battery</string>
+    <string name="speed_draining">Plugged in, but still draining</string>
+    <string name="speed_idle">Plugged in, not charging</string>
+
+    <string name="status_charging">Charging</string>
+    <string name="status_discharging">Discharging</string>
+    <string name="status_full">Full</string>
+    <string name="status_not_charging">Not charging</string>
+
+    <string name="plug_none">Unplugged</string>
+    <string name="plug_ac">Wall Charger</string>
+    <string name="plug_usb">USB</string>
+    <string name="plug_wireless">Wireless</string>
+    <string name="plug_dock">Dock</string>
+
+    <string name="health_good">Good</string>
+    <string name="health_overheat">Overheat</string>
+    <string name="health_dead">Dead</string>
+    <string name="health_over_voltage">Over voltage</string>
+    <string name="health_cold">Cold</string>
+    <string name="health_failure">Unspecified failure</string>
+
+    <string name="settings_title">Stroomcorrectie (tik om te wijzigen)</string>
+    <string name="raw_value">Ruwe waarde</string>
+    <string name="unit">Eenheid</string>
+    <string name="sign">Teken</string>
+    <string name="sign_auto">Auto</string>
+    <string name="sign_normal">Normaal</string>
+    <string name="sign_inverted">Omgekeerd</string>
+
+    <string name="unknown">Unknown</string>
+    <string name="not_supported">Niet ondersteund door toestel</string>
+</resources>
