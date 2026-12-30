@@ -55,11 +55,14 @@ fun ViewGroup.addText(
     addView(it, block(top))
 }
 
-fun ViewGroup.addButton(text: String, onTap: () -> Unit): Button = Button(context).also {
+fun ViewGroup.addButton(text: String, side: Int = 0, onTap: () -> Unit): Button = Button(context).also {
     it.text = text
-    it.isAllCaps = false
     it.setOnClickListener { onTap() }
-    addView(it, block(8))
+    addView(it, block(12).apply {
+        marginStart = context.dp(side)
+        marginEnd = context.dp(side)
+        bottomMargin = context.dp(8)
+    })
 }
 
 /** Rij met label links en waarde rechts; geeft het waardeveld terug. */
@@ -74,6 +77,6 @@ fun ViewGroup.addRow(label: String, value: String = NONE, onTap: (() -> Unit)? =
     return row.findViewById<TextView>(R.id.value).also { it.text = value }
 }
 
-private fun View.block(top: Int) = LinearLayout.LayoutParams(
+private fun ViewGroup.block(top: Int) = LinearLayout.LayoutParams(
     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
 ).also { it.topMargin = context.dp(top) }

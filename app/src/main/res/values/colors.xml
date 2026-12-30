@@ -10,4 +10,6 @@
     <color name="warm">#FFB454</color>
     <color name="hot">#FF7B72</color>
     <color name="warning_card">#3A2A17</color>
+    <color name="button">#21402F</color>
+    <color name="dialog">#252B28</color>
 </resources>

@@ -3,7 +3,7 @@ from PIL import Image
 def sh(c): return subprocess.run(['adb','shell',c],capture_output=True,text=True).stdout
 def shot(n):
     d=subprocess.run(['adb','exec-out','screencap','-p'],capture_output=True).stdout
-    i=Image.open(io.BytesIO(d)).convert('RGB'); i.thumbnail((620,1300)); b=io.BytesIO(); i.save(b,'JPEG',quality=70)
+    i=Image.open(io.BytesIO(d)).convert('RGB'); i.thumbnail((620,1300)); b=io.BytesIO(); i.save(b,'JPEG',quality=60)
     s=base64.b64encode(b.getvalue()).decode()
     for k in range(0,len(s),3000): print(f'SHOT|{n}|{s[k:k+3000]}')
 def ui():
@@ -15,7 +15,7 @@ def ui():
     return x
 def tap(t):
     for _ in range(4):
-        m=re.search(r'text="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'%re.escape(t),ui())
+        m=re.search(r'text="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'%re.escape(t),ui(),re.I)
         if m:
             a,b,c,d=map(int,m.groups()); sh(f'input tap {(a+c)//2} {(b+d)//2}'); time.sleep(1.5); return
         sh('input swipe 500 1500 500 800 300'); time.sleep(1)
@@ -48,5 +48,5 @@ subprocess.run(['adb','install','-r','app/build/outputs/apk/debug/app-debug.apk'
 sh('dumpsys battery set ac 1'); sh('dumpsys battery set status 2'); time.sleep(9); note()
 sh('settings put system font_scale 1.3'); sh(f'am start -n {P}/.MainActivity'); time.sleep(4); shot('14_groot_lettertype')
 c=subprocess.run(['adb','logcat','-d','-b','crash'],capture_output=True,text=True).stdout
-print('CRASH',c[-3000:] or 'geen')
+print('SVC',sh(f'dumpsys activity services {P} | grep -E "ServiceRecord|isForeground"')); print('CRASH',c[-3000:] or 'geen')
 sys.exit(1 if P in c else 0)

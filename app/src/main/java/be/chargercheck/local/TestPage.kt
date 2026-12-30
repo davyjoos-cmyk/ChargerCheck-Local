@@ -31,7 +31,7 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
     private val statusCard = root.addCard()
     private val statusText = statusCard.addText(size = 17f, color = R.color.text_primary, side = 20, top = 8)
     private val progress = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal)
-    private val cancel = statusCard.addButton("Stoppen") { stop("Meting gestopt.") }
+    private val cancel = statusCard.addButton("Stoppen", side = 20) { stop("Meting gestopt.") }
 
     private val form = LinearLayout(activity).also {
         it.orientation = LinearLayout.VERTICAL

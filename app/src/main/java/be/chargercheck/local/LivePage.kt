@@ -147,8 +147,13 @@ class LivePage(private val activity: MainActivity) {
     private fun capacityText(r: Reading): String {
         if (r.remainingMah == null) return text(R.string.not_supported)
         val mah = r.capacityMah ?: return "Vanaf 20 % geladen"
-        val share = Hub.reader.designMah?.let { " (${number(mah * 100 / it, 0)} %)" } ?: ""
-        return "≈ ${number(mah, 0)} mAh$share"
+        val percent = Hub.reader.designMah?.let { mah * 100 / it }
+        return when {
+            percent == null -> "≈ ${number(mah, 0)} mAh"
+            // Zo'n afwijking komt van een foute ladingsteller, niet van slijtage.
+            percent !in 30.0..130.0 -> "Onbetrouwbare waarde van toestel"
+            else -> "≈ ${number(mah, 0)} mAh (${number(percent, 0)} %)"
+        }
     }
 
     private fun maxInputText(r: Reading): String {
