@@ -6,58 +6,164 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.Gravity
 import android.view.ViewGroup
+import android.widget.GridLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import android.widget.TextView
+import java.text.DateFormatSymbols
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
-/** Tabblad Logboek: automatisch loggen, laadbeurten en hun laadcurve. */
+/** Tabblad Logboek: automatisch loggen, kalender en laadbeurten. */
 class LogPage(private val activity: MainActivity, root: ViewGroup) {
-
-    private val autoLog = root.addCard().let { card ->
-        val value = card.addRow("Automatisch loggen", "Uit") { toggle() }
-        card.addRow("Batterijbeheer van de app", "Openen") {
-            activity.startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}"))
-            )
-        }
-        value
-    }
+    private val autoLog: TextView
+    private val killed: TextView
+    private val calendar: LinearLayout
+    private val listTitle: TextView
     private val list: LinearLayout
-    private var shownCount = -1
+
+    private val month = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }
+    private var selectedDate: Int? = null
+    private var shownState = ""
+    private var limit = PAGE
 
     init {
+        root.addCard().apply {
+            autoLog = addRow("Automatisch loggen", "Uit") { toggle() }
+            killed = addRow("Onderbroken door systeem") { showKills() }
+            addRow("Batterijbeheer van de app", "Openen") {
+                activity.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}"))
+                )
+            }
+        }
         root.addText(
-            "Aan: elke laadbeurt wordt gelogd, ook met het scherm uit, met een melding met live watt. " +
-                "Uit: alleen zolang de app openstaat. Op Xiaomi: zet bij Batterijbeheer " +
+            "Aan: elke laadbeurt en je verbruik worden gelogd, ook met het scherm uit, met een melding met live watt. " +
+                "Uit: alleen laadbeurten zolang de app openstaat. Op Xiaomi: zet bij Batterijbeheer " +
                 "\"Automatisch starten\" aan en batterijbesparing op \"Geen beperkingen\".",
             14f, side = 4, top = 8
         )
-        root.addText("Laadbeurten", 18f, R.color.text_primary, side = 4, top = 24)
+        root.addHeading("Kalender")
+        calendar = root.addCard()
+        listTitle = root.addHeading("Laadbeurten")
         list = root.addCard()
         showAutoLog()
     }
 
     fun update() {
-        // De lijst wijzigt zelden; alleen de lopende beurt verandert elke seconde.
         val sessions = Hub.store.sessions
         val running = Hub.tracker.current
-        val count = sessions.size * 2 + if (running != null) 1 else 0
-        if (count != shownCount) {
-            shownCount = count
-            list.removeAllViews()
-            if (running != null) list.addRow("Nu bezig", summary(running)) { showDetails(running, true) }
-            sessions.forEach { s -> list.addRow(dateTime(s.start), summary(s)) { showDetails(s, false) } }
-            if (count == 0) {
-                list.addText("Nog geen laadbeurten van minstens een minuut.", side = 20, top = 8)
-                    .setPadding(activity.dp(20), 0, activity.dp(20), activity.dp(8))
-            }
-        } else if (running != null) {
-            list.getChildAt(0).findViewById<android.widget.TextView>(R.id.value).text = summary(running)
+        // Alleen opnieuw opbouwen als er iets wijzigde; de lopende beurt ververst elke seconde.
+        val state = "${sessions.size}|${running?.start}|$selectedDate|$limit|${Hub.kills.size}|${month.timeInMillis}"
+        if (state != shownState) {
+            shownState = state
+            showAutoLog()
+            showCalendar(sessions)
+            showList(sessions, running)
+        } else if (running != null && selectedDate == null) {
+            list.getChildAt(0).findViewById<TextView>(R.id.value).text = summary(running)
         }
+    }
+
+    private fun showList(sessions: List<Session>, running: Session?) {
+        list.removeAllViews()
+        val date = selectedDate
+        val visible = if (date == null) sessions else sessions.filter { dateOf(it.start) == date }
+        listTitle.text = if (date == null) "Laadbeurten" else "Laadbeurten op ${date % 100}/${date / 100 % 100}"
+        if (running != null && date == null) list.addRow("Nu bezig", summary(running)) { details(running) }
+        visible.take(limit).forEach { s ->
+            val name = if (s.chargerId != null) "\n${Hub.store.chargerName(s.chargerId)}" else ""
+            list.addRow(dateTime(s.start) + name, summary(s)) { details(s) }
+        }
+        if (visible.size > limit) {
+            list.addButton("Meer tonen (${visible.size - limit})", side = 20) {
+                limit += PAGE
+                update()
+            }
+        }
+        if (visible.isEmpty() && (running == null || date != null)) {
+            list.addNote("Nog geen laadbeurten van minstens een minuut.")
+        }
+    }
+
+    private fun showCalendar(sessions: List<Session>) {
+        calendar.removeAllViews()
+        val header = LinearLayout(activity)
+        fun arrow(text: String, description: String, step: Int) = TextView(activity).apply {
+            this.text = text
+            contentDescription = description
+            textSize = 24f
+            gravity = Gravity.CENTER
+            setTextColor(activity.getColor(R.color.accent))
+            setBackgroundResource(R.drawable.tap_background)
+            setOnClickListener {
+                month.add(Calendar.MONTH, step)
+                selectedDate = null
+                update()
+            }
+        }
+        val size = activity.dp(48)
+        header.addView(arrow("‹", "Vorige maand", -1), size, size)
+        header.addView(TextView(activity).apply {
+            text = SimpleDateFormat("LLLL yyyy", Locale.getDefault()).format(month.time)
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setTextColor(activity.getColor(R.color.text_primary))
+        }, LinearLayout.LayoutParams(0, size, 1f))
+        header.addView(arrow("›", "Volgende maand", 1), size, size)
+        calendar.addView(header)
+
+        val counts = sessions.groupingBy { dateOf(it.start) }.eachCount()
+        val grid = GridLayout(activity).apply { columnCount = 7 }
+        fun cell(text: String) = TextView(activity).also {
+            it.text = text
+            it.gravity = Gravity.CENTER
+            it.textSize = 14f
+            it.setTextColor(activity.getColor(R.color.text_secondary))
+            grid.addView(it, GridLayout.LayoutParams(
+                GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f)
+            ).apply {
+                width = 0
+                height = activity.dp(42)
+                val gap = activity.dp(2)
+                setMargins(gap, gap, gap, gap)
+            })
+        }
+        val names = DateFormatSymbols.getInstance(Locale.getDefault()).shortWeekdays
+        for (i in 0 until 7) cell(names[(i + 1) % 7 + 1].take(2)) // week begint op maandag
+        repeat((month.get(Calendar.DAY_OF_WEEK) + 5) % 7) { cell("") }
+        val base = month.get(Calendar.YEAR) * 10_000 + (month.get(Calendar.MONTH) + 1) * 100
+        val today = dateOf(System.currentTimeMillis())
+        for (day in 1..month.getActualMaximum(Calendar.DAY_OF_MONTH)) {
+            val date = base + day
+            val count = counts[date] ?: 0
+            val view = cell("$day")
+            if (date == today) view.setTextColor(activity.getColor(R.color.text_primary))
+            if (count == 0) continue
+            view.contentDescription = "$day, $count laadbeurten"
+            view.setBackgroundResource(R.drawable.chip_on)
+            view.setTextColor(activity.getColor(if (date == selectedDate) R.color.background else R.color.accent))
+            if (date == selectedDate) view.background.mutate().setTint(activity.getColor(R.color.accent))
+            view.setOnClickListener {
+                selectedDate = if (selectedDate == date) null else date
+                limit = PAGE
+                update()
+            }
+        }
+        calendar.addView(grid, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(activity.dp(8), 0, activity.dp(8), activity.dp(4)) })
     }
 
     private fun summary(s: Session) =
         "${s.startLevel} → ${s.endLevel} %\n${number(s.mah, 0)} mAh · ${duration(s.end - s.start)}"
+
+    fun details(s: Session) = SessionDialog(activity, s, s === Hub.tracker.current).show {
+        shownState = ""
+        update()
+    }
 
     private fun toggle() {
         Hub.autoLog = !Hub.autoLog
@@ -70,49 +176,29 @@ class LogPage(private val activity: MainActivity, root: ViewGroup) {
 
     private fun showAutoLog() {
         autoLog.text = if (Hub.autoLog) "Aan" else "Uit"
+        val count = Hub.kills.size
+        killed.text = if (count == 0) "Nooit" else "$count keer"
+        killed.setTextColor(activity.getColor(if (count == 0) R.color.text_primary else R.color.warm))
     }
 
-    private fun showDetails(s: Session, running: Boolean) {
-        val content = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(activity.dp(20), activity.dp(8), activity.dp(20), 0)
-        }
-        content.addText("Laadcurve: vermogen in W per batterijpercentage")
-        val chart = ChartView(activity)
-        content.addView(chart)
-        val levels = (0..100).filter { s.curveAt(it) != null }
-        val from = levels.firstOrNull() ?: 0
-        val to = maxOf(levels.lastOrNull() ?: 100, from + 1)
-        chart.show(
-            levels.map { it.toDouble() }.toDoubleArray(),
-            levels.map { s.curveAt(it)!! }.toDoubleArray(),
-            from.toDouble(), to.toDouble(), listOf("$from %", "$to %"),
-            "Curve vanaf 2 % verschil"
-        )
-        chart.contentDescription = "Laadcurve van $from tot $to procent"
-
-        val lines = listOfNotNull(
-            "Batterij: ${s.startLevel} → ${s.endLevel} %",
-            "Aangesloten: ${duration(s.end - s.start)}",
-            s.fullAt?.let { "Vol na: ${duration(it - s.start)}" },
-            "Geladen: ${number(s.mah, 0)} mAh, ${number(s.wh, 1)} Wh",
-            "Vermogen: gemiddeld ${number(s.averageWatts, 1)} W, max ${number(s.maxWatts, 1)} W",
-            s.maxTemperature?.let { "Hoogste temperatuur: ${number(it, 1)} °C" },
-            s.idleMilliAmps?.let { "Ruststroom na vol: ${signed(it, 0)} mA" },
-            "Type: ${activity.getString(LivePage.plugLabel(s.plug))}"
-        )
-        content.addText(lines.joinToString("\n"), color = R.color.text_primary, top = 12)
-
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle(if (running) "Nu bezig" else dateTime(s.start))
-            .setView(ScrollView(activity).apply { addView(content) })
+    private fun showKills() {
+        val kills = Hub.kills
+        if (kills.isEmpty()) return activity.info(null, "De logservice is nog niet door het systeem gestopt.")
+        AlertDialog.Builder(activity)
+            .setTitle("Logservice onderbroken")
+            .setMessage(
+                kills.joinToString("\n") + "\n\nTijdens zo'n onderbreking ontbreken er metingen. Controleer op Xiaomi " +
+                    "\"Automatisch starten\" en \"Geen beperkingen\"."
+            )
             .setPositiveButton("Sluiten", null)
-        if (!running) {
-            dialog.setNegativeButton("Verwijderen") { _, _ ->
-                Hub.store.removeSession(s)
+            .setNegativeButton("Lijst wissen") { _, _ ->
+                Hub.clearKills()
                 update()
             }
-        }
-        dialog.show()
+            .show()
+    }
+
+    private companion object {
+        const val PAGE = 30
     }
 }

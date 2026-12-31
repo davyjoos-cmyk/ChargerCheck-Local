@@ -99,7 +99,8 @@
                         android:textColor="@color/text_secondary"
                         android:textSize="14sp" />
 
-                    <FrameLayout
+                    <LinearLayout
+                        android:orientation="vertical"
                         android:id="@+id/chart_holder"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -162,6 +163,20 @@
         </ScrollView>
 
         <ScrollView
+            android:id="@+id/page_battery"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/battery_content"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp" />
+        </ScrollView>
+
+        <ScrollView
             android:id="@+id/page_log"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
@@ -200,6 +215,16 @@
             android:background="@drawable/tap_background"
             android:gravity="center"
             android:text="@string/tab_test"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/tab_battery"
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            android:layout_weight="1"
+            android:background="@drawable/tap_background"
+            android:gravity="center"
+            android:text="@string/tab_battery"
             android:textSize="16sp" />
 
         <TextView

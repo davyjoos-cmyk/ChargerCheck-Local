@@ -12,4 +12,7 @@
     <color name="warning_card">#3A2A17</color>
     <color name="button">#21402F</color>
     <color name="dialog">#252B28</color>
+    <color name="second_line">#8AB8FF</color>
+    <color name="chip_on">#2C5340</color>
+    <color name="chip_off">#2A302D</color>
 </resources>

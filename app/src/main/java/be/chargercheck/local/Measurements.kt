@@ -54,6 +54,23 @@ class Session(val start: Long, val startLevel: Int) {
     var fullAt: Long? = null
     val curveMs = LongArray(101)
     val curveWattMs = DoubleArray(101)
+    val curveTempMs = DoubleArray(101)
+
+    var maxWattsAt = 0L
+    var maxWattsLevel = -1
+    var inputAmps: Double? = null
+    var inputVolts: Double? = null
+
+    /** Gekoppelde lader; [chargerConfirmed] is false zolang het een gok van de app is. */
+    var chargerId: String? = null
+    var chargerConfirmed = false
+
+    /** Batterijniveau waarop het toestel vermoedelijk door warmte begon af te remmen. */
+    var throttledAtLevel: Int? = null
+    var smoothWatts = 0.0
+    var peakWatts = 0.0
+
+    var series = Series()
 
     val averageWatts: Double get() = if (chargeMs > 0) wh * HOUR_MS / chargeMs else 0.0
     val idleMilliAmps: Double? get() = if (idleMs > 0) idleMaMs / idleMs else null
@@ -62,8 +79,44 @@ class Session(val start: Long, val startLevel: Int) {
     fun curveAt(level: Int): Double? =
         if (curveMs[level] > 0) curveWattMs[level] / curveMs[level] else null
 
+    fun temperatureAt(level: Int): Double? =
+        if (curveMs[level] > 0 && curveTempMs[level] > 0) curveTempMs[level] / curveMs[level] else null
+
+    /** Aandeel van de tijd dat echt gemeten is; laag als de app tussendoor stilstond. */
+    val coverage: Double
+        get() = (chargeMs + idleMs).toDouble() / (end - start).coerceAtLeast(1)
+
     companion object {
         const val HOUR_MS = 3_600_000.0
+    }
+}
+
+/** Tijdsverloop van een laadbeurt. Wordt het te lang, dan halveert de resolutie. */
+class Series(var stepMs: Long = 10_000) {
+    val offsets = ArrayList<Long>()
+    val watts = ArrayList<Double>()
+    val levels = ArrayList<Int>()
+    val temperatures = ArrayList<Double>()
+    val size: Int get() = offsets.size
+
+    fun add(offset: Long, watt: Double, level: Int, temperature: Double?) {
+        if (size > 0 && offset - offsets.last() < stepMs) return
+        offsets.add(offset)
+        watts.add(watt)
+        levels.add(level)
+        temperatures.add(temperature ?: Double.NaN)
+        if (size > MAX_POINTS) thin()
+    }
+
+    private fun thin() {
+        for (list in listOf(offsets, watts, levels, temperatures)) {
+            for (i in list.lastIndex downTo 0) if (i % 2 == 1) list.removeAt(i)
+        }
+        stepMs *= 2
+    }
+
+    private companion object {
+        const val MAX_POINTS = 240
     }
 }
 
@@ -86,6 +139,9 @@ class SessionTracker {
             session.end = r.clock
             session.endLevel = r.level
             session.plug = r.plug
+            r.watts?.let { session.series.add(r.clock - session.start, it, r.level, r.temperature) }
+            r.maxInputAmps?.let { session.inputAmps = maxOf(session.inputAmps ?: it, it) }
+            r.maxInputVolts?.let { session.inputVolts = maxOf(session.inputVolts ?: it, it) }
             if (r.full && session.fullAt == null) session.fullAt = r.clock
             r.temperature?.let { t ->
                 session.maxTemperature = maxOf(session.maxTemperature ?: t, t)
@@ -112,10 +168,28 @@ class SessionTracker {
         s.chargeMs += dt
         s.mah += ma * dt / Session.HOUR_MS
         s.wh += watts * dt / Session.HOUR_MS
-        s.maxWatts = maxOf(s.maxWatts, b.watts ?: 0.0)
+        if ((b.watts ?: 0.0) > s.maxWatts) {
+            s.maxWatts = b.watts ?: 0.0
+            s.maxWattsAt = b.clock
+            s.maxWattsLevel = b.level
+        }
+        detectThrottling(s, watts, dt, b)
         if (b.level in 0..100) {
             s.curveMs[b.level] += dt
             s.curveWattMs[b.level] += watts * dt
+            b.temperature?.let { s.curveTempMs[b.level] += it * dt }
+        }
+    }
+
+    /** Onder 75 % hoort het vermogen niet sterk te zakken; gebeurt dat bij een warme batterij, dan remt het toestel af. */
+    private fun detectThrottling(s: Session, watts: Double, dt: Long, r: Reading) {
+        s.smoothWatts += (watts - s.smoothWatts) * minOf(1.0, dt / 60_000.0)
+        if (s.chargeMs < 120_000 || r.level >= 75) return
+        s.peakWatts = maxOf(s.peakWatts, s.smoothWatts)
+        if (s.throttledAtLevel == null && s.peakWatts > 5 && s.smoothWatts < s.peakWatts * 0.7 &&
+            (r.temperature ?: 0.0) >= 39
+        ) {
+            s.throttledAtLevel = r.level
         }
     }
 
@@ -201,8 +275,31 @@ data class Stats(
     val spreadPercent: Double,
     val dips: Int,
     val level: Int,
-    val temperature: Double?
+    val temperature: Double?,
+    val startTemperature: Double? = null,
+    /** Temperatuur per volle minuut, voor de afkoeltest. */
+    val minuteTemperatures: List<Double> = emptyList()
 )
+
+/** Middelt herhaalde metingen; de schommeling is dan die tussen de metingen onderling. */
+fun averageStats(all: List<Stats>): Stats {
+    if (all.size == 1) return all[0]
+    val watts = all.map { it.watts }
+    val average = watts.average()
+    return all.last().copy(
+        milliAmps = all.map { it.milliAmps }.average(),
+        watts = average,
+        maxWatts = all.maxOf { it.maxWatts },
+        volts = all.map { it.volts }.average(),
+        spreadPercent = if (abs(average) > 0.1) {
+            (watts.maxOrNull()!! - watts.minOrNull()!!) / abs(average) * 100
+        } else {
+            0.0
+        },
+        dips = all.sumOf { it.dips },
+        startTemperature = all.first().startTemperature
+    )
+}
 
 /** Meting van vaste duur, na een korte aanloop zodat lader en toestel kunnen onderhandelen. */
 class MeasureRun(private val durationMs: Long, private val needPlugged: Boolean) {
@@ -244,7 +341,10 @@ class MeasureRun(private val durationMs: Long, private val needPlugged: Boolean)
             spreadPercent = if (abs(average) > 0.1) deviation / abs(average) * 100 else 0.0,
             dips = stability.totalDips,
             level = samples.last().level,
-            temperature = samples.last().temperature
+            temperature = samples.last().temperature,
+            startTemperature = samples.first().temperature,
+            minuteTemperatures = samples.groupBy { (it.at - samples.first().at) / 60_000 }
+                .toSortedMap().values.mapNotNull { it.first().temperature }
         )
     }
 
@@ -260,16 +360,6 @@ fun isChargerTooWeak(history: List<Reading>): Boolean {
     if (window.size < 3 || now - window.first().at < 10_000) return false
     val values = window.mapNotNull { it.milliAmps }
     return values.isNotEmpty() && values.average() < -50
-}
-
-/** Resterende laadtijd: van Android zelf, anders ruw berekend (houdt geen rekening met het afbouwen). */
-fun timeToFullMs(r: Reading): Pair<Long, Boolean>? {
-    if (!r.charging || r.full) return null
-    r.systemTimeToFullMs?.let { return it to true }
-    val capacity = r.capacityMah ?: return null
-    val ma = r.milliAmps ?: return null
-    if (ma < 50) return null
-    return (capacity * (100 - r.level) / 100 / ma * Session.HOUR_MS).toLong() to false
 }
 
 /** Ronde aswaarden die het bereik omvatten, met nul erbij. */

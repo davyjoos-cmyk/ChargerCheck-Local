@@ -12,6 +12,10 @@
     <string name="cycles">Charge Cycles</string>
     <string name="technology">Battery Technology</string>
     <string name="time_to_full">Time to Full</string>
+    <string name="time_to_80">Time to 80 %</string>
+    <string name="in_15_min">Level in 15 min</string>
+    <string name="why_speed">Why This Speed?</string>
+    <string name="charger">Charger</string>
     <string name="charged_session">Charged This Session</string>
     <string name="thermal_status">Thermal Status</string>
     <string name="capacity">Estimated Capacity</string>
@@ -56,6 +60,7 @@
 
     <string name="tab_live">Live</string>
     <string name="tab_test">Testen</string>
+    <string name="tab_battery">Batterij</string>
     <string name="tab_log">Logboek</string>
 
     <string name="unknown">Unknown</string>

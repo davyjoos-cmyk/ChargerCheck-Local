@@ -4,7 +4,7 @@ De nummers verwijzen naar de voorstellen uit de chat. Status: open, tenzij afgev
 
 ## Updateknop
 
-- [ ] **Updateknop** (gekozen: A, met internetpermissie)
+- [x] **Updateknop** (gekozen: A, met internetpermissie)
   - Vergelijkt de eigen versie met de nieuwste release van `davyjoos-cmyk/chargercheck-local`,
     downloadt de APK en opent de installatie.
   - Enkel verbinding met GitHub als de gebruiker op de knop tikt.
@@ -12,44 +12,68 @@ De nummers verwijzen naar de voorstellen uit de chat. Status: open, tenzij afgev
 
 ## Meten
 
-- [ ] 41 Interne weerstand van de batterij schatten
-- [ ] 44 Tijd tot 80 % naast tijd tot vol
-- [ ] 45 Snelste moment van de laadbeurt tonen
-- [ ] 47 Verbruik met scherm aan en uit apart (service)
-- [ ] 48 Nachtverbruik zonder lader (service)
-- [ ] 50 Meting drie keer herhalen en middelen
+- [x] 41 Interne weerstand van de batterij schatten
+- [x] 44 Tijd tot 80 % naast tijd tot vol
+- [x] 45 Snelste moment van de laadbeurt tonen
+- [x] 47 Verbruik met scherm aan en uit apart (service)
+- [x] 48 Nachtverbruik zonder lader (service)
+- [x] 50 Meting drie keer herhalen en middelen
 
 ## Laders en kabels
 
-- [ ] 51 Vaste lijst van laders, kiezen in plaats van typen (eerst: 54, 55 en 56 bouwen hierop)
-- [ ] 53 Powerbanktest: hoeveel mAh levert hij echt?
-- [ ] 54 Poorten van een lader vergelijken
-- [ ] 55 Autolader als eigen categorie
-- [ ] 56 Beste combinatie van lader en kabel tonen
-- [ ] 59 Waarschuwen bij vergelijken met te verschillend batterijniveau
-- [ ] 60 Staafjes in de vergelijking
+- [x] 51 Vaste lijst van laders, kiezen in plaats van typen (eerst: 54, 55 en 56 bouwen hierop)
+- [x] 53 Powerbanktest: hoeveel mAh levert hij echt?
+- [x] 54 Poorten van een lader vergelijken
+- [x] 55 Autolader als eigen categorie
+- [x] 56 Beste combinatie van lader en kabel tonen
+- [x] 59 Waarschuwen bij vergelijken met te verschillend batterijniveau
+- [x] 60 Staafjes in de vergelijking
 
 ## Batterijgezondheid
 
-- [ ] 62 Gezondheidsscore met uitleg (na 63, 65 en 66: die leveren de gegevens)
-- [ ] 63 Tijd boven 40 °C per maand
-- [ ] 65 Diepe ontladingen tellen (service)
-- [ ] 66 Geleide capaciteitstest van 20 naar 100 %
-- [ ] 68 Tips op basis van eigen laadgedrag
+- [x] 62 Gezondheidsscore met uitleg (na 63, 65 en 66: die leveren de gegevens)
+- [x] 63 Tijd boven 40 °C per maand
+- [x] 65 Diepe ontladingen tellen (service)
+- [x] 66 Geleide capaciteitstest van 20 naar 100 %
+- [x] 68 Tips op basis van eigen laadgedrag
 
 ## Logboek
 
-- [ ] 72 Langste, snelste en warmste beurt
-- [ ] 73 Kalender met laadbeurten
-- [ ] 74 Temperatuurlijn in de laadcurve
-- [ ] 76 Meer dan 100 beurten bewaren
+- [x] 72 Langste, snelste en warmste beurt
+- [x] 73 Kalender met laadbeurten
+- [x] 74 Temperatuurlijn in de laadcurve
+- [x] 76 Meer dan 100 beurten bewaren
 
 ## Scherm en gebruik
 
-- [ ] 84 Grafiek van 1, 5, 15 of 60 minuten
-- [ ] 85 Tikken op de grafiek voor de exacte waarde
-- [ ] 86 Watt en mA samen in een grafiek
-- [ ] 89 Uitleg per waarde bij aantikken
+- [x] 84 Grafiek van 1, 5, 15 of 60 minuten
+- [x] 85 Tikken op de grafiek voor de exacte waarde
+- [x] 86 Watt en mA samen in een grafiek
+- [x] 89 Uitleg per waarde bij aantikken
+
+## Derde ronde
+
+- [x] 91 Lader herkennen aan zijn vingerafdruk
+- [x] 92 Uitleg waarom het traag laadt
+- [x] 93 Herkennen dat warmte het laden afremt
+- [x] 94 Tijdstip waarop 80 % bereikt is
+- [x] 95 Batterijniveau na 15 minuten
+- [x] 97 Laadritme
+- [x] 99 Zekerheid bij elke schatting
+- [x] 101 Hoesjestest
+- [x] 105 Wifi tegenover mobiele data
+- [x] 106 Zaklamptest
+- [x] 107 Stekkertest
+- [x] 108 Afkoeltest
+- [x] 109 Processor onder belasting
+- [x] 121 Laadkosten per jaar
+- [x] 131 Laadbeurt afspelen
+- [x] 132 Jaaroverzicht als afbeelding
+- [x] 133 Records
+- [x] 146 Onderbrekingen van de logservice tonen
+- [x] 150 Zelftest
+
+Alles hierboven zit in versie 1.2.
 
 ## Aandachtspunt
 
