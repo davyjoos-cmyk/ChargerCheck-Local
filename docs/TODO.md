@@ -4,28 +4,28 @@ De nummers verwijzen naar de voorstellen uit de chat. Status: open, tenzij afgev
 
 ## Fouten en verbeteringen (open)
 
-- [ ] **Logboek ververst niet na het kiezen van een lader.**
+- [x] **Logboek ververst niet na het kiezen van een lader.**
   De wijziging wordt bewaard, maar `LogPage.update()` bouwt de lijst enkel opnieuw op als aantal, dag of maand
   wijzigt. Lijst vernieuwen na een wijziging in `SessionDialog`, en controleren in de emulator.
-- [ ] **Laderherkenning verbeteren.**
+- [x] **Laderherkenning verbeteren.**
   - Vergelijkt nu het gemiddelde vermogen van een hele beurt met dat van de eerste minuut van een nieuwe beurt.
     Beter: het vermogen bij hetzelfde batterijpercentage, uit de laadcurve.
   - Geen poging vanaf 80 %.
   - In de lijst tonen of de lader gekozen of vermoed is, en eerdere beurten zonder lader achteraf herkennen.
-- [ ] **Capaciteit: verschil tussen geteld en ladingsteller (13T Pro).**
+- [x] **Capaciteit: verschil tussen geteld en ladingsteller (13T Pro).**
   Eenheid, teken en grootte van de stroom kloppen (31/12/2026: ruw -6980000 bij +6980 mA). Het toestel meldt
   1537 cycli en ongeveer 3753 mAh (75 %), dus veel slijtage is aannemelijk. Geteld in het logboek: 32 tot 36 mAh
   per %, tegenover 37,5 volgens de teller; van 80 naar 100 % juist 65. Het percentage loopt dus niet gelijk met
   de lading. Capaciteit daarom enkel uit een beurt van laag naar vol halen, en gedeeltelijke beurten minder
   laten meetellen. De ladingsteller aan begin en einde van elke beurt mee bewaren.
-- [ ] **Lader meten: wachten tot het vermogen stabiel is.**
+- [x] **Lader meten: wachten tot het vermogen stabiel is.**
   Op de 13T Pro duurt het 40 tot 45 s voor het vermogen vlak loopt; de meting begint nu al na 5 s en valt te
   laag uit. Starten zodra het vermogen 10 s vlak is, met een maximum van 90 s.
-- [ ] **Lader meten met het scherm uit.**
+- [x] **Lader meten met het scherm uit.**
   Vermoeden van de gebruiker (13T Pro): laadt veel sneller met het scherm uit. Dimmen volstaat dan niet.
   Meting via de logservice laten lopen, scherm laten uitzetten, geluid of trilling als ze klaar is.
   Bij elke meting en in de laadcurve bewaren of het scherm aan of uit was, en het verschil tonen.
-- [ ] **Laderherkenning zonder invoergegevens.**
+- [x] **Laderherkenning zonder invoergegevens.**
   De 13T Pro geeft geen maximale invoer door, dus enkel stekkertype en vermogen blijven over. Pas vergelijken als
   het vermogen stabiel is, niet na 60 s vanaf het aansluiten.
 
@@ -33,11 +33,11 @@ De nummers verwijzen naar de voorstellen uit de chat. Status: open, tenzij afgev
 
 Uitgangspunt van de gebruiker: zoveel mogelijk uit het logboek halen, zonder dat hij zelf tests moet uitvoeren.
 
-- [ ] 167 Scherm aan tegenover uit per laadbeurt, met het verschil in watt
-- [ ] 168 Capaciteit uit het ontladen, als controle op de capaciteitstest
-- [ ] 169 Vervangadvies, met wat een nieuwe batterij aan uren oplevert
-- [ ] 170 Plotse sprongen in het percentage herkennen
-- [ ] 172 Wifi en mobiel netwerk in het logboek
+- [x] 167 Scherm aan tegenover uit per laadbeurt, met het verschil in watt
+- [x] 168 Capaciteit uit het ontladen, als controle op de capaciteitstest
+- [x] 169 Vervangadvies, met wat een nieuwe batterij aan uren oplevert
+- [x] 170 Plotse sprongen in het percentage herkennen
+- [x] 172 Wifi en mobiel netwerk in het logboek
   - Permissie `ACCESS_NETWORK_STATE`; netwerkwissels via een callback in de logservice, niet pollen.
   - Enkel het soort netwerk bewaren (wifi, mobiel, geen), geen netwerknaam en geen locatie.
   - Verbruik per soort netwerk, apart voor scherm aan en uit, met zekerheid erbij: het zijn verbanden, geen bewijs.
@@ -46,13 +46,13 @@ Uitgangspunt van de gebruiker: zoveel mogelijk uit het logboek halen, zonder dat
 
 Eén grafiekkaart op Live waarin je van grafiek wisselt, niet alles onder elkaar.
 
-- [ ] 151 Temperatuur over de tijd, met zones op 40 en 45 °C
-- [ ] 152 Batterijniveau met voorspelling: stippellijn tot 80 %, 100 % of leeg
-- [ ] 153 Huidige laadcurve over je gemiddelde curve (vraagt enkele beurten in het logboek)
-- [ ] 154 Deze beurt live over een eerdere beurt met een andere lader (idem)
-- [ ] 157 Wattmeter met naald en een streepje op de piek
-- [ ] 159 Ring rond het percentage: kleur volgens snelheid, resterende tijd in het midden
-- [ ] 166 Volledig scherm, liggend, met grote cijfers
+- [x] 151 Temperatuur over de tijd, met zones op 40 en 45 °C
+- [x] 152 Batterijniveau met voorspelling: stippellijn tot 80 %, 100 % of leeg
+- [x] 153 Huidige laadcurve over je gemiddelde curve (vraagt enkele beurten in het logboek)
+- [x] 154 Deze beurt live over een eerdere beurt met een andere lader (idem)
+- [x] 157 Wattmeter met naald en een streepje op de piek
+- [x] 159 Ring rond het percentage: kleur volgens snelheid, resterende tijd in het midden
+- [x] 166 Volledig scherm, liggend, met grote cijfers
 
 ## Updateknop
 
