@@ -29,6 +29,15 @@ De nummers verwijzen naar de voorstellen uit de chat. Status: open, tenzij afgev
   De 13T Pro geeft geen maximale invoer door, dus enkel stekkertype en vermogen blijven over. Pas vergelijken als
   het vermogen stabiel is, niet na 60 s vanaf het aansluiten.
 
+## Analyses (open)
+
+Uitgangspunt van de gebruiker: zoveel mogelijk uit het logboek halen, zonder dat hij zelf tests moet uitvoeren.
+
+- [ ] 167 Scherm aan tegenover uit per laadbeurt, met het verschil in watt
+- [ ] 168 Capaciteit uit het ontladen, als controle op de capaciteitstest
+- [ ] 169 Vervangadvies, met wat een nieuwe batterij aan uren oplevert
+- [ ] 170 Plotse sprongen in het percentage herkennen
+
 ## Live grafieken (open)
 
 Eén grafiekkaart op Live waarin je van grafiek wisselt, niet alles onder elkaar.
