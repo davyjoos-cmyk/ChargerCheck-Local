@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Bewust geen INTERNET-permissie. De permissies hieronder zijn enkel voor automatisch loggen. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Enkel voor de updateknop: verbinding met GitHub, en de download installeren. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Automatisch loggen. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -35,6 +38,12 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Logt laadstroom en vermogen zolang een lader is aangesloten" />
         </service>
+
+        <provider
+            android:name=".ShareProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
         <receiver
             android:name=".RestartReceiver"

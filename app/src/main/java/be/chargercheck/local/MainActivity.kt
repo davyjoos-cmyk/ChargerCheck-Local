@@ -12,6 +12,7 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var live: LivePage
     private lateinit var test: TestPage
+    private lateinit var battery: BatteryPage
     private lateinit var log: LogPage
     private lateinit var pages: List<View>
     private lateinit var tabs: List<TextView>
@@ -31,10 +32,13 @@ class MainActivity : Activity() {
 
         live = LivePage(this)
         test = TestPage(this, findViewById(R.id.test_content))
+        battery = BatteryPage(this, findViewById(R.id.battery_content))
         log = LogPage(this, findViewById(R.id.log_content))
 
-        pages = listOf(findViewById(R.id.page_live), findViewById(R.id.page_test), findViewById(R.id.page_log))
-        tabs = listOf(findViewById(R.id.tab_live), findViewById(R.id.tab_test), findViewById(R.id.tab_log))
+        pages = listOf(findViewById(R.id.page_live), findViewById(R.id.page_test),
+            findViewById(R.id.page_battery), findViewById(R.id.page_log))
+        tabs = listOf(findViewById(R.id.tab_live), findViewById(R.id.tab_test),
+            findViewById(R.id.tab_battery), findViewById(R.id.tab_log))
         tabs.forEachIndexed { i, tab -> tab.setOnClickListener { select(i) } }
         select(savedInstanceState?.getInt("tab") ?: 0)
     }
@@ -62,7 +66,8 @@ class MainActivity : Activity() {
         val reading = Hub.sample() ?: return
         test.update(reading)
         if (selected == 0) live.update(reading)
-        if (selected == 2) log.update()
+        if (selected == 2) battery.update(reading)
+        if (selected == 3) log.update()
     }
 
     private fun select(index: Int) {
@@ -73,7 +78,10 @@ class MainActivity : Activity() {
             tab.setTextColor(getColor(if (i == index) R.color.accent else R.color.text_secondary))
         }
         refresh()
+        if (index == 2) battery.show()
     }
+
+    fun showSession(s: Session) = log.details(s)
 
     private companion object {
         const val REFRESH_MS = 1000L

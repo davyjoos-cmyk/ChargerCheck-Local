@@ -3,7 +3,6 @@ package be.chargercheck.local
 import android.app.AlertDialog
 import android.os.BatteryManager
 import android.text.InputType
-import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
@@ -11,7 +10,10 @@ import android.widget.TextView
 /** Tabblad Live: alle actuele waarden, de grafiek en de stroomcorrectie. */
 class LivePage(private val activity: MainActivity) {
     private val normalizer get() = Hub.reader.normalizer
-    private var chartInMilliAmps = false
+    private var chartMode = Hub.prefs.getInt("chartMode", 0)
+    private var chartWindow = Hub.prefs.getInt("chartWindow", 1)
+    private var selfTest: ArrayList<Reading>? = null
+    private val updater = Updater(activity)
 
     private val warning: TextView = activity.findViewById(R.id.warning)
     private val current: TextView = activity.findViewById(R.id.current)
@@ -22,20 +24,41 @@ class LivePage(private val activity: MainActivity) {
     private val chart = ChartView(activity)
 
     private val rows: ViewGroup = activity.findViewById(R.id.rows)
-    private val level = row(R.string.battery_level)
-    private val status = row(R.string.charging_status)
-    private val plug = row(R.string.plug_type)
-    private val timeToFull = row(R.string.time_to_full)
-    private val charged = row(R.string.charged_session)
-    private val voltage = row(R.string.voltage)
-    private val temperature = row(R.string.temperature)
-    private val thermal = row(R.string.thermal_status)
-    private val health = row(R.string.health)
-    private val capacity = row(R.string.capacity)
-    private val cycles = row(R.string.cycles)
-    private val technology = row(R.string.technology)
-    private val maxInput = row(R.string.max_input)
-    private val idle = row(R.string.idle_current)
+    private val level = row(R.string.battery_level,
+        "Het batterijpercentage zoals Android het doorgeeft. Fabrikanten ronden dit af en laten het soms wat afwijken van de echte lading.")
+    private val status = row(R.string.charging_status,
+        "Not charging betekent: aangesloten, maar het toestel laadt bewust niet, bv. door batterijbescherming of warmte.")
+    private val plug = row(R.string.plug_type,
+        "USB betekent dat het toestel een gewone USB-poort ziet, zoals die van een computer. Een echte lader verschijnt als Wall Charger.")
+    private val charger = row(R.string.charger, "") { pickCharger() }
+    private val why = row(R.string.why_speed, "") { explainSpeed() }
+    private val timeTo80 = row(R.string.time_to_80,
+        "Berekend uit je huidige vermogen en je eerdere laadbeurten. Hoe meer beurten in het logboek, hoe betrouwbaarder.")
+    private val timeToFull = row(R.string.time_to_full,
+        "De schatting van Android zelf als je toestel die geeft. Anders berekend uit je vermogen en eerdere laadbeurten.")
+    private val in15 = row(R.string.in_15_min,
+        "Het verwachte batterijpercentage na een kwartier laden aan het huidige tempo.")
+    private val charged = row(R.string.charged_session,
+        "Wat er sinds het aansluiten in de batterij ging: de stroom, opgeteld over de tijd.")
+    private val voltage = row(R.string.voltage,
+        "De spanning van de batterij, niet die van de lader. Bij een lithiumcel ongeveer 3,5 V leeg tot 4,5 V vol. " +
+            "Android ververst ze trager dan de stroom.")
+    private val temperature = row(R.string.temperature,
+        "Vanaf 40 °C kleurt de waarde oranje, vanaf 45 °C rood. Warmte tijdens het laden versnelt de slijtage.")
+    private val thermal = row(R.string.thermal_status,
+        "Hoe sterk Android het toestel afremt door warmte, van Normal tot Shutdown. Beschikbaar vanaf Android 10.")
+    private val health = row(R.string.health,
+        "Een ruwe status van het toestel. Good zegt niets over slijtage: kijk daarvoor in het tabblad Batterij.")
+    private val capacity = row(R.string.capacity,
+        "Hoeveel lading een volle batterij nu bevat, tegenover een nieuwe. De capaciteitstest in het tabblad Batterij " +
+            "is nauwkeuriger dan de teller van het toestel.")
+    private val cycles = row(R.string.cycles,
+        "Het aantal volledige laadcycli. Veel toestellen geven dit niet door aan apps, zeker voor Android 14.")
+    private val technology = row(R.string.technology, "Het type batterij, zoals de fabrikant het invulde.")
+    private val maxInput = row(R.string.max_input,
+        "De hoogste invoer die toestel en lader volgens Android afspraken. Bij snelladers van de fabrikant zelf klopt dit vaak niet.")
+    private val idle = row(R.string.idle_current,
+        "De gemiddelde stroom terwijl de batterij vol is en de lader blijft hangen. Rond 0 mA voedt de lader het toestel rechtstreeks.")
 
     private val settings: ViewGroup = activity.findViewById(R.id.settings)
     private val raw = settings.addRow(text(R.string.raw_value))
@@ -48,27 +71,45 @@ class LivePage(private val activity: MainActivity) {
         activity.refresh()
     }
     private val design = settings.addRow(text(R.string.design_capacity)) { askDesignCapacity() }
+    private val test = settings.addRow("Zelftest", "Starten") { startSelfTest() }
+    private val version = settings.addRow("Zoek update", "Versie ${Hub.versionName(activity)}") { updater.check() }
 
     init {
-        activity.findViewById<ViewGroup>(R.id.chart_holder).addView(chart)
-        activity.findViewById<View>(R.id.chart_card).setOnClickListener {
-            chartInMilliAmps = !chartInMilliAmps
+        val holder: ViewGroup = activity.findViewById(R.id.chart_holder)
+        holder.addChips(listOf("W", "mA", "Beide"), chartMode) {
+            chartMode = it
+            Hub.prefs.edit().putInt("chartMode", it).apply()
             showChart()
         }
+        holder.addChips(WINDOWS.map { "$it min" }, chartWindow) {
+            chartWindow = it
+            Hub.prefs.edit().putInt("chartWindow", it).apply()
+            showChart()
+        }
+        holder.addView(chart)
     }
 
     fun update(r: Reading) {
         current.text = "${signed(r.milliAmps, 0)} mA"
         power.text = "${signed(r.watts, 1)} W"
-        speed.setText(speedLabel(r))
+        val predictor = Hub.predictor()
+        val typical = predictor.typicalWatts(r.level)
+        val session = Hub.tracker.current
+        val reason = speedReasons(r, session, typical, Hub.stability.isUnstable(r.at)).first()
+        val slow = r.charging && r.watts != null && (r.watts!! < 10 || typical != null && r.watts!! < typical * 0.6)
+        speed.text = if (slow) "${text(speedLabel(r))}\n$reason" else text(speedLabel(r))
+        why.text = if (r.plugged) "Bekijken" else NONE
+        charger.text = when {
+            session == null -> NONE
+            session.chargerId == null -> "Onbekend"
+            session.chargerConfirmed -> Hub.store.chargerName(session.chargerId)
+            else -> "Vermoedelijk ${Hub.store.chargerName(session.chargerId)}"
+        }
 
         level.text = if (r.level >= 0) "${r.level} %" else NONE
         status.setText(statusLabel(r.status))
         plug.setText(plugLabel(r.plug))
-        timeToFull.text = timeToFullMs(r)?.let { (ms, exact) ->
-            if (exact) duration(ms) else "≈ ${duration(ms)}"
-        } ?: NONE
-        val session = Hub.tracker.current
+        showPredictions(r, predictor)
         charged.text = session?.let { "${number(it.mah, 0)} mAh · ${number(it.wh, 1)} Wh" } ?: NONE
         voltage.text = r.volts?.let { "${number(it, 2)} V" } ?: NONE
         temperature.text = r.temperature?.let { "${number(it, 1)} °C" } ?: NONE
@@ -91,6 +132,7 @@ class LivePage(private val activity: MainActivity) {
                 SignMode.INVERTED -> R.string.sign_inverted
             }
         )
+        runSelfTest(r)
         design.text = Hub.reader.designMah?.let { "$it mAh" } ?: "Tik om in te vullen"
 
         warning.showIf(warnings(r).joinToString("\n"))
@@ -111,49 +153,106 @@ class LivePage(private val activity: MainActivity) {
             .takeIf { Hub.stability.isUnstable(r.at) }
     )
 
-    private fun showChart() {
-        val history = Hub.history
-        val now = history.lastOrNull()?.at ?: return
-        val xs = ArrayList<Double>()
-        val ys = ArrayList<Double>()
-        var previous = 0L
-        for (r in history) {
-            if (previous != 0L && r.at - previous > GAP_MS) {
-                xs.add((r.at - now) / 1000.0)
-                ys.add(Double.NaN)
-            }
-            xs.add((r.at - now) / 1000.0)
-            ys.add((if (chartInMilliAmps) r.milliAmps else r.watts) ?: Double.NaN)
-            previous = r.at
-        }
-        chart.show(
-            xs.toDoubleArray(), ys.toDoubleArray(), -WINDOW_S, 0.0,
-            listOf("-5 min", "-2,5 min", "nu"), "Grafiek start na enkele seconden"
-        )
-
-        chartTitle.text = if (chartInMilliAmps) "Stroom in mA (tik voor W)" else "Vermogen in W (tik voor mA)"
-        val valid = ys.filter { !it.isNaN() }
-        if (valid.isEmpty()) {
-            chartSummary.text = NONE
+    private fun showPredictions(r: Reading, predictor: Predictor) {
+        val watts = r.watts
+        if (!r.charging || r.full || watts == null || r.level < 0) {
+            timeTo80.text = NONE
+            timeToFull.text = NONE
+            in15.text = NONE
             return
         }
-        val decimals = if (chartInMilliAmps) 0 else 1
-        val summary = "Min ${number(valid.minOrNull()!!, decimals)}  ·  " +
-            "gem. ${number(valid.average(), decimals)}  ·  max ${number(valid.maxOrNull()!!, decimals)}"
-        chartSummary.text = summary
-        chart.contentDescription = "${chartTitle.text}. $summary"
+        fun moment(ms: Long) = "${duration(ms)}, om ${clockTime(r.clock + ms)}"
+        timeTo80.text = if (r.level >= 80) "Bereikt" else {
+            predictor.timeTo(r.level, 80, watts)?.let { withConfidence(moment(it), predictor.confidence) } ?: NONE
+        }
+        timeToFull.text = r.systemTimeToFullMs?.let { "${moment(it)}\nvolgens Android" }
+            ?: predictor.timeTo(r.level, 100, watts)?.let { withConfidence(moment(it), predictor.confidence) }
+            ?: NONE
+        in15.text = predictor.levelAfter(r.level, 900_000, watts)
+            ?.let { withConfidence("$it % (+${it - r.level})", predictor.confidence) } ?: NONE
+    }
+
+    private fun explainSpeed() {
+        val r = Hub.history.lastOrNull() ?: return
+        val reasons = speedReasons(
+            r, Hub.tracker.current, Hub.predictor().typicalWatts(r.level), Hub.stability.isUnstable(r.at)
+        )
+        activity.info("Waarom deze snelheid?", reasons.joinToString("\n\n"))
+    }
+
+    private fun pickCharger() {
+        val session = Hub.tracker.current
+            ?: return activity.info(null, "Sluit eerst een lader aan. Laders toevoegen doe je in het tabblad Testen.")
+        activity.pickCharger { session.chargerId = it.id; session.chargerConfirmed = true; activity.refresh() }
+    }
+
+    private fun startSelfTest() {
+        if (selfTest == null) selfTest = ArrayList()
+    }
+
+    private fun runSelfTest(r: Reading) {
+        val readings = selfTest ?: return
+        readings.add(r)
+        test.text = "Bezig, nog ${SELF_TEST_COUNT - readings.size} s"
+        if (readings.size < SELF_TEST_COUNT) return
+        selfTest = null
+        test.text = "Starten"
+        val result = selfTest(
+            readings, normalizer.seenPositive, normalizer.seenNegative,
+            normalizer.signMode != SignMode.AUTO || normalizer.invertedDetected != null, Hub.reader.designMah
+        )
+        activity.info("Zelftest", result.joinToString("\n\n") { (check, line) -> "${check.mark}  $line" })
+    }
+
+    private fun showChart() {
+        val now = Hub.history.lastOrNull()?.at ?: return
+        val minutes = WINDOWS[chartWindow]
+        val seconds = minutes * 60.0
+        val visible = Hub.history.filter { now - it.at <= minutes * 60_000L }
+        // Lange vensters uitdunnen: meer punten dan pixels heeft geen zin.
+        val step = visible.size / 600 + 1
+        val xs = ArrayList<Double>()
+        val watts = ArrayList<Double>()
+        val amps = ArrayList<Double>()
+        var previous = 0L
+        visible.forEachIndexed { i, r ->
+            if (i % step != 0 && i != visible.lastIndex) return@forEachIndexed
+            if (previous != 0L && r.at - previous > GAP_MS + step * 1000L) {
+                xs.add((r.at - now) / 1000.0)
+                watts.add(Double.NaN)
+                amps.add(Double.NaN)
+            }
+            xs.add((r.at - now) / 1000.0)
+            watts.add(r.watts ?: Double.NaN)
+            amps.add(r.milliAmps ?: Double.NaN)
+            previous = r.at
+        }
+        val x = xs.toDoubleArray()
+        val power = ChartLine(x, watts.toDoubleArray(), "W", 1)
+        val current = ChartLine(x, amps.toDoubleArray(), "mA", 0)
+        val main = if (chartMode == 1) current else power
+        chart.show(
+            main, if (chartMode == 2) current else null, -seconds, 0.0,
+            listOf("-$minutes min", "nu"), "Grafiek start na enkele seconden"
+        ) { if (it > -1) "nu" else if (it > -60) "${number(it, 0)} s" else "${number(it / 60, 1)} min" }
+
+        chartTitle.text = listOf("Vermogen", "Stroom", "Vermogen (groen) en stroom (blauw)")[chartMode]
+        val values = visible.mapNotNull { if (chartMode == 1) it.milliAmps else it.watts }
+        chartSummary.text = if (values.isEmpty()) NONE else {
+            "Min ${number(values.minOrNull()!!, main.decimals)}  ·  gem. ${number(values.average(), main.decimals)}" +
+                "  ·  max ${number(values.maxOrNull()!!, main.decimals)} ${main.unit}"
+        }
+        chart.contentDescription = "${chartTitle.text}. ${chartSummary.text}"
     }
 
     private fun capacityText(r: Reading): String {
-        if (r.remainingMah == null) return text(R.string.not_supported)
-        val mah = r.capacityMah ?: return "Vanaf 20 % geladen"
-        val percent = Hub.reader.designMah?.let { mah * 100 / it }
-        return when {
-            percent == null -> "≈ ${number(mah, 0)} mAh"
-            // Zo'n afwijking komt van een foute ladingsteller, niet van slijtage.
-            percent !in 30.0..130.0 -> "Onbetrouwbare waarde van toestel"
-            else -> "≈ ${number(mah, 0)} mAh (${number(percent, 0)} %)"
+        val capacity = Hub.capacity() ?: return when {
+            r.remainingMah == null -> text(R.string.not_supported)
+            r.capacityMah == null -> "Vanaf 20 % geladen"
+            else -> "Onbetrouwbare waarde van toestel"
         }
+        val share = Hub.reader.designMah?.let { " (${number(capacity.value * 100 / it, 0)} %)" } ?: ""
+        return withConfidence("≈ ${number(capacity.value, 0)} mAh$share", capacity.confidence)
     }
 
     private fun maxInputText(r: Reading): String {
@@ -221,14 +320,16 @@ class LivePage(private val activity: MainActivity) {
         listOf("Normal", "Light throttling", "Moderate throttling", "Severe", "Critical", "Emergency", "Shutdown")
             .getOrElse(status) { text(R.string.unknown) }
 
-    private fun row(label: Int) = rows.addRow(text(label))
+    private fun row(label: Int, explanation: String, onTap: (() -> Unit)? = null) =
+        rows.addRow(text(label), onTap = onTap ?: { activity.info(text(label), explanation) })
     private fun text(id: Int) = activity.getString(id)
     private fun <T : Enum<T>> next(value: T, all: Array<T>): T = all[(value.ordinal + 1) % all.size]
 
     companion object {
         private const val WARM = 40.0
         private const val HOT = 45.0
-        private const val WINDOW_S = 300.0
+        private val WINDOWS = listOf(1, 5, 15, 60)
+        private const val SELF_TEST_COUNT = 10
         private const val GAP_MS = 10_000L
 
         fun temperatureColor(value: Double?): Int = when {

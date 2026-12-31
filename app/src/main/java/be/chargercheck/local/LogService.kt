@@ -19,7 +19,7 @@ import android.os.PowerManager
 
 /**
  * Logt laadbeurten zolang "Automatisch loggen" aanstaat. Zonder lader wacht de service enkel op
- * het signaal dat er een wordt aangesloten: dan wordt er niets gemeten en slaapt het toestel gewoon.
+ * signalen van lader en scherm: er wordt dan niets gepold en het toestel slaapt gewoon.
  */
 class LogService : Service() {
 
@@ -40,8 +40,17 @@ class LogService : Service() {
         }
     }
 
-    private val powerReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = restartTicker()
+    private val events = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_ON -> Hub.markUsage(screenOn = true)
+                Intent.ACTION_SCREEN_OFF -> Hub.markUsage(screenOn = false)
+                else -> {
+                    Hub.markUsage(isScreenOn())
+                    restartTicker()
+                }
+            }
+        }
     }
 
     override fun onCreate() {
@@ -55,10 +64,14 @@ class LogService : Service() {
         channel.setShowBadge(false)
         notifications().createNotificationChannel(channel)
 
-        registerReceiver(powerReceiver, IntentFilter().apply {
+        registerReceiver(events, IntentFilter().apply {
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
         })
+        Hub.serviceRunning(this, true)
+        Hub.markUsage(isScreenOn())
     }
 
     // Verplicht na elke startForegroundService, ook als de service al draait.
@@ -75,13 +88,16 @@ class LogService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(ticker)
-        unregisterReceiver(powerReceiver)
+        unregisterReceiver(events)
         if (wakeLock.isHeld) wakeLock.release()
+        Hub.serviceRunning(this, false)
         Hub.flush()
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun isScreenOn() = (getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
 
     private fun restartTicker() {
         handler.removeCallbacks(ticker)

@@ -1,10 +1,15 @@
 package be.chargercheck.local
 
+import android.app.AlertDialog
 import android.content.Context
+import android.text.InputType
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.text.SimpleDateFormat
@@ -26,6 +31,8 @@ fun duration(ms: Long): String {
 
 fun dateTime(clock: Long): String =
     SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date(clock))
+
+fun clockTime(clock: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(clock))
 
 fun Context.dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
@@ -80,3 +87,66 @@ fun ViewGroup.addRow(label: String, value: String = NONE, onTap: (() -> Unit)? =
 private fun ViewGroup.block(top: Int) = LinearLayout.LayoutParams(
     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
 ).also { it.topMargin = context.dp(top) }
+
+/** Rij keuzeknoppen; [onSelect] krijgt de gekozen plaats. */
+fun ViewGroup.addChips(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    val row = LinearLayout(context)
+    val chips = options.map { TextView(context).apply { text = it } }
+    fun mark(index: Int) = chips.forEachIndexed { i, chip ->
+        chip.isSelected = i == index
+        chip.setBackgroundResource(if (i == index) R.drawable.chip_on else R.drawable.chip_off)
+        chip.setTextColor(context.getColor(if (i == index) R.color.accent else R.color.text_secondary))
+    }
+    chips.forEachIndexed { i, chip ->
+        chip.gravity = Gravity.CENTER
+        chip.textSize = 14f
+        chip.setPadding(context.dp(4), context.dp(12), context.dp(4), context.dp(12))
+        chip.setOnClickListener {
+            mark(i)
+            onSelect(i)
+        }
+        row.addView(chip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            if (i > 0) marginStart = context.dp(6)
+        })
+    }
+    mark(selected)
+    addView(row, block(8))
+}
+
+fun ViewGroup.addHeading(text: String) = addText(text, 18f, R.color.text_primary, side = 4, top = 24)
+
+/** Tekst binnen een kaart, met dezelfde marges als de rijen. */
+fun ViewGroup.addNote(text: String, color: Int = R.color.text_secondary): TextView =
+    addText(text, color = color).also {
+        it.setPadding(context.dp(20), context.dp(8), context.dp(20), context.dp(8))
+    }
+
+fun Context.info(title: String?, text: String) {
+    AlertDialog.Builder(this).setTitle(title).setMessage(text).setPositiveButton("Sluiten", null).show()
+}
+
+fun Context.askText(title: String, value: String, type: Int = InputType.TYPE_CLASS_TEXT, onDone: (String) -> Unit) {
+    val input = EditText(this)
+    input.inputType = type
+    input.setSingleLine()
+    input.setText(value)
+    input.setSelection(value.length)
+    AlertDialog.Builder(this).setTitle(title).setView(padded(input))
+        .setPositiveButton("Opslaan") { _, _ -> onDone(input.text.toString().trim()) }
+        .setNegativeButton("Annuleren", null)
+        .show()
+}
+
+fun Context.padded(view: View): View = FrameLayout(this).apply {
+    setPadding(dp(20), dp(8), dp(20), 0)
+    addView(view)
+}
+
+fun Context.choose(title: String, options: List<String>, onPick: (Int) -> Unit) {
+    AlertDialog.Builder(this).setTitle(title)
+        .setItems(options.toTypedArray()) { _, i -> onPick(i) }
+        .setNegativeButton("Annuleren", null)
+        .show()
+}
+
+fun withConfidence(text: String, confidence: Confidence) = "$text\nbetrouwbaarheid: ${confidence.label}"

@@ -47,7 +47,7 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: v1.1.${{ github.run_number }}
+          TAG: v1.2.${{ github.run_number }}
         run: |
           # Bij opnieuw uitvoeren van dezelfde run bestaat de release al.
           if gh release view "$TAG" >/dev/null 2>&1; then
