@@ -37,6 +37,10 @@ Uitgangspunt van de gebruiker: zoveel mogelijk uit het logboek halen, zonder dat
 - [ ] 168 Capaciteit uit het ontladen, als controle op de capaciteitstest
 - [ ] 169 Vervangadvies, met wat een nieuwe batterij aan uren oplevert
 - [ ] 170 Plotse sprongen in het percentage herkennen
+- [ ] 172 Wifi en mobiel netwerk in het logboek
+  - Permissie `ACCESS_NETWORK_STATE`; netwerkwissels via een callback in de logservice, niet pollen.
+  - Enkel het soort netwerk bewaren (wifi, mobiel, geen), geen netwerknaam en geen locatie.
+  - Verbruik per soort netwerk, apart voor scherm aan en uit, met zekerheid erbij: het zijn verbanden, geen bewijs.
 
 ## Live grafieken (open)
 
