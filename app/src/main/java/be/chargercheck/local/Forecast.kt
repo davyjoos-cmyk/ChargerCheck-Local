@@ -232,9 +232,9 @@ fun replacementAdvice(
     capacityPercent: Double, confidence: Confidence, cycles: Int?, percentPerHour: Double?, jumps: Int
 ): Advice {
     val title = when {
-        jumps >= 2 -> "Vervangen aangeraden"
-        capacityPercent < 70 -> "Vervangen aangeraden"
+        capacityPercent < 90 && jumps >= 2 || capacityPercent < 70 -> "Vervangen aangeraden"
         capacityPercent < 80 -> "Vervangen loont"
+        jumps >= 2 -> "Laat de batterij nakijken"
         capacityPercent < 87 -> "Nog niet nodig, hou in de gaten"
         else -> "Niet nodig"
     }

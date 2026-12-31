@@ -90,7 +90,7 @@ class DialView(context: Context) : View(context) {
         canvas.drawCircle(cx, cy, size * 0.035f, text)
 
         write(canvas, "${number(now, 1)} W", cx, cy + size * 0.24f, size * 0.15f, R.color.text_primary, size * 0.6f)
-        write(canvas, "piek ${number(peak, 0)}", cx, cy + size * 0.35f, size * 0.085f, R.color.warm, size * 0.5f)
+        write(canvas, "piek ${number(peak, if (peak < 10) 1 else 0)}", cx, cy + size * 0.35f, size * 0.085f, R.color.warm, size * 0.5f)
         val (x0, y0) = point(START, radius)
         write(canvas, "0", x0, y0 + thick * 1.6f, size * 0.08f, R.color.text_secondary, size)
         val (xe, ye) = point(START + SWEEP, radius)

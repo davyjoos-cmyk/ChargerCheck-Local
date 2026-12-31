@@ -183,7 +183,7 @@ class ChartPanel(private val activity: Activity, holder: LinearLayout, compact: 
         chart.show(
             ChartLine(past.xs(), past.ys(), "%", 0), ChartLine(future.xs(), future.ys(), "%", 0, dashed = true),
             from, to, listOf(clock(from), clock(to)), "Prognose volgt zodra het verbruik of vermogen gekend is",
-            ChartStyle(shared = true, ticks = LEVEL_TICKS, limits = listOf(80.0 to R.color.accent), marker = 0.0),
+            ChartStyle(shared = true, ticks = LEVEL_TICKS, limits = if (r.plugged) listOf(80.0 to R.color.warm) else emptyList(), marker = 0.0),
             ::clock
         )
         fun reach(level: Int) = future.firstOrNull { it.second >= level }?.let { "$level % om ${clock(it.first)}" }

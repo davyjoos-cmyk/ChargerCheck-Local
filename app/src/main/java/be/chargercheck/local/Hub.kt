@@ -177,6 +177,8 @@ object Hub {
         val own = runtimes(r.level, r.clock, discharge, store.days.take(7), currentDrain(history), capacityOrDesign())
         val system = r.systemTimeLeftMs
             ?.let { RuntimeEstimate("Volgens Android", r.level * Session.HOUR_MS / it, Confidence.MEDIUM) }
+            // Vlak na het loskoppelen geeft Android soms een onzinnige waarde.
+            ?.takeIf { it.percentPerHour in 0.1..60.0 }
             ?: return own
         // Het eigen verloop sinds het loskoppelen is het best controleerbaar en blijft vooraan.
         val first = own.takeWhile { it.label.startsWith("Zoals sinds") }
