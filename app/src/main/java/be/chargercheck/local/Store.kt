@@ -26,9 +26,9 @@ class Charger(
 /** Een bewaarde meting van een lader, poort en kabel. */
 class ChargerTest(
     val time: Long,
-    val chargerId: String,
-    val port: String,
-    val cable: String,
+    var chargerId: String,
+    var port: String,
+    var cable: String,
     val stats: Stats,
     val runs: Int = 1,
     val plug: Int = 0,
@@ -103,7 +103,7 @@ class Store(context: Context) {
         saveExperiments()
     }
 
-    private fun saveTests() = write("tests.json", tests.map(::toJson))
+    fun saveTests() = write("tests.json", tests.map(::toJson))
     private fun saveExperiments() = write("experiments.json", experiments.map(::toJson))
 
     // ---- Dagen ----
@@ -207,9 +207,16 @@ class Store(context: Context) {
         }
     }
 
-    private fun <T> readList(name: String, parse: (JSONObject) -> T): MutableList<T> = try {
+    private fun <T : Any> readList(name: String, parse: (JSONObject) -> T): MutableList<T> = try {
         val array = JSONArray(String(AtomicFile(File(dir, name)).readFully()))
-        (0 until array.length()).mapTo(ArrayList()) { parse(array.getJSONObject(it)) }
+        // Een onleesbaar item overslaan, zodat de rest van de lijst behouden blijft.
+        (0 until array.length()).mapNotNullTo(ArrayList()) { i ->
+            try {
+                parse(array.getJSONObject(i))
+            } catch (e: org.json.JSONException) {
+                null
+            }
+        }
     } catch (e: Exception) {
         ArrayList()
     }
@@ -341,7 +348,7 @@ class Store(context: Context) {
         }
     }
 
-    private fun JSONObject.number(key: String): Double? = if (has(key)) getDouble(key) else null
+    private fun JSONObject.number(key: String): Double? = if (isNull(key)) null else getDouble(key)
 
     private companion object {
         const val MAX_SESSIONS = 2000

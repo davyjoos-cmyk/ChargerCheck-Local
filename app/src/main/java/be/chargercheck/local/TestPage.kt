@@ -368,7 +368,39 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
                 store.removeTest(t)
                 showResults()
             }
+            .setNeutralButton("Wijzigen") { _, _ -> editTest(t) }
             .show()
+    }
+
+    /** Een meting achteraf verbeteren: naam van de lader, een andere lader of een andere kabel. */
+    private fun editTest(t: ChargerTest) {
+        val current = store.charger(t.chargerId)
+        val name = store.chargerName(t.chargerId)
+        val options = listOf("Naam en gegevens van $name", "Andere lader kiezen", "Kabel wijzigen")
+        activity.choose("Meting wijzigen", options) { i ->
+            when (i) {
+                0 -> if (current != null) activity.editCharger(current) { chargersChanged() }
+                1 -> activity.pickCharger {
+                    if (it.id != t.chargerId) t.port = ""
+                    t.chargerId = it.id
+                    store.saveTests()
+                    chargersChanged()
+                }
+                else -> pickCable("Welke kabel?") {
+                    t.cable = it
+                    store.saveTests()
+                    showResults()
+                }
+            }
+        }
+    }
+
+    /** Laders kunnen ook vanuit Live of het Logboek gewijzigd zijn. */
+    fun chargersChanged() {
+        if (port !in (charger?.ports ?: emptyList())) port = ""
+        showSetup()
+        showResults()
+        showPowerbank()
     }
 
     // ---- Powerbank ----

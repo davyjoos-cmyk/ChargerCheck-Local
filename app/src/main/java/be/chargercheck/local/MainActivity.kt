@@ -78,6 +78,7 @@ class MainActivity : Activity() {
             tab.setTextColor(getColor(if (i == index) R.color.accent else R.color.text_secondary))
         }
         refresh()
+        if (index == 1) test.chargersChanged()
         if (index == 2) battery.show()
     }
 
