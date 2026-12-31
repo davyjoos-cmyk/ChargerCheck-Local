@@ -103,7 +103,9 @@ object Hub {
 
     /** Gemeten capaciteit als die er is, anders de ladingsteller, mits geloofwaardig. */
     fun capacity(): Estimate? {
-        val measured = store.sessions.mapNotNull(::measuredCapacity).take(3)
+        val design = reader.designMah
+        fun plausible(mah: Double) = design == null || mah / design in 0.3..1.3
+        val measured = store.sessions.mapNotNull(::measuredCapacity).filter(::plausible).take(3)
         if (measured.isNotEmpty()) {
             return Estimate(
                 measured.sorted()[measured.size / 2],
@@ -111,8 +113,7 @@ object Hub {
             )
         }
         val counted = history.lastOrNull()?.capacityMah ?: return null
-        val design = reader.designMah ?: return Estimate(counted, Confidence.LOW)
-        return if (counted / design in 0.3..1.3) Estimate(counted, Confidence.LOW) else null
+        return if (plausible(counted)) Estimate(counted, Confidence.LOW) else null
     }
 
     fun predictor(): Predictor {

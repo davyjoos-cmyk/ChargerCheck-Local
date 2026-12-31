@@ -375,13 +375,13 @@ fun selfTest(
         when {
             !signLearned -> Check.UNKNOWN to "Teken: nog niet geleerd. Laat de app 5 seconden openstaan zonder lader."
             seenPositive && seenNegative -> Check.OK to "Teken: geleerd uit laden en ontladen."
-            else -> Check.UNKNOWN to "Teken: volgt nu de laadstatus. Sluit ook eens een lader aan."
+            else -> Check.UNKNOWN to "Teken: je toestel gaf nog maar één teken door. De app volgt daarom de laadstatus."
         }
     )
     val volts = r.volts
     result.add(
         if (volts != null && volts in 2.8..4.7) Check.OK to "Spanning: aannemelijk voor één lithiumcel."
-        else Check.WARNING to "Spanning: ${volts ?: "geen waarde"} V is ongewoon voor een telefoon."
+        else Check.WARNING to "Spanning: ${volts?.toString()?.replace('.', ',') ?: "geen"} V is ongewoon voor een telefoon."
     )
     val temperature = r.temperature
     result.add(

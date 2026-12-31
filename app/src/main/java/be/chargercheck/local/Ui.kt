@@ -149,4 +149,4 @@ fun Context.choose(title: String, options: List<String>, onPick: (Int) -> Unit) 
         .show()
 }
 
-fun withConfidence(text: String, confidence: Confidence) = "$text\nbetrouwbaarheid: ${confidence.label}"
+fun withConfidence(text: String, confidence: Confidence) = "$text\nzekerheid: ${confidence.label}"

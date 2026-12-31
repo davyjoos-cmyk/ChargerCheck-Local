@@ -42,7 +42,7 @@ now=int(time.time()*1000); H=3600000
 def ses(d,h0,a,b,w,t):
     s=now-d*24*H-h0*H; n=(b-a)
     cur=[[l,60000,(w if l<60 else w*(1-(l-60)/50))*60000] for l in range(a,b+1)]
-    wh=sum(c[2] for c in cur)/H; ms=60000*(n+1)
+    wh=sum(c[2] for c in cur)/H; wq=0.194; cur=[[l,int(wq/(c[2]/60000)*3.6e6),wq*3.6e6] for l,c in zip(range(a,b+1),cur)]; wh=wq*n; ms=sum(c[1] for c in cur)
     o=dict(start=s,startLevel=a,end=s+ms,endLevel=b,plug=1,mah=wh/3.87*1000,wh=wh,chargeMs=ms,idleMs=0,idleMaMs=0,maxW=w,maxTemp=t,curve=cur)
     if b==100: o['fullAt']=s+ms-1000
     return o
@@ -50,19 +50,20 @@ S=[ses(d,(d*3)%5,a,b,w,t) for d,a,b,w,t in [(1,20,100,60,38.5),(3,8,95,45,41.2),
 T=[dict(time=now-5*24*H,charger=c,cable=k,rated=r,ma=w*250,w=w,maxW=w+2,v=4.0,spread=3,dips=0,level=l,temp=33.0) for c,k,r,w,l in [('Xiaomi 120W','Origineel',120,58.0,35),('Anker 30W','Baseus',30,21.5,40),('Anker 30W','Temu',30,12.1,82)]]
 for n,o in (('sessions',S),('tests',T)):
     json.dump(o,open(f'/tmp/{n}.json','w')); subprocess.run(['adb','push',f'/tmp/{n}.json','/data/local/tmp/'],capture_output=True); sh(f'chmod 644 /data/local/tmp/{n}.json; run-as {P} mkdir -p files; run-as {P} cp /data/local/tmp/{n}.json files/')
+sh(f'run-as {P} mkdir -p shared_prefs'); sh(f"echo '<map><int name=\"designMah\" value=\"5000\" /></map>' > /data/local/tmp/s.xml; chmod 644 /data/local/tmp/s.xml; run-as {P} cp /data/local/tmp/s.xml shared_prefs/settings.xml")
 sh('settings put global hide_error_dialogs 1'); sh(f'cmd locale set-app-locales {P} --user 0 --locales nl-BE'); time.sleep(40)
 sh('settings put system screen_off_timeout 1800000')
 sh('dumpsys battery unplug'); bat(level=44,status=3)
 sh(f'am start -n {P}/.MainActivity'); time.sleep(9); ui(); crash('start')
 bat(ac=1,status=2); time.sleep(5)
 for l in range(45,51): bat(level=l); time.sleep(12)
-shot('01_live'); sh('input tap 540 1000'); time.sleep(.5); shot('02_live_tik')
-tap('Beide'); tap('1 min'); shot('03_beide'); tap('Waarom') or tap('Why This'); shot('04_waarom'); tap('Sluiten')
+shot('01_live'); sh('input tap 800 1500'); time.sleep(.5); shot('02_live_tik')
+tap('Beide'); tap('1 min'); shot('03_beide'); tap('Why This'); shot('04_waarom'); tap('Sluiten')
 sh('input swipe 500 1800 500 700 300'); time.sleep(1); shot('05_live_rijen'); tap('Battery Health'); shot('06_uitleg'); tap('Sluiten')
 tap('Zelftest'); time.sleep(12); shot('07_zelftest'); tap('Sluiten'); crash('live')
 tab('Testen'); shot('08_testen'); tap('Kiezen'); shot('09_kieslader'); tap('Nieuwe lader'); field(0,'Baseus65'); field(1,'65'); field(2,'C1,C2'); shot('10_nieuwelader'); tap('Opslaan',0) or (sh('input keyevent 4'),tap('Opslaan')); time.sleep(1); shot('11_opstelling')
 tap('Drie keer'); tap('Lader meten'); time.sleep(8); shot('12_meting'); time.sleep(105); shot('13_resultaat'); tap('Sluiten')
-tap('Drie keer'); top(); tap('Alle poorten'); shot('14_poort1'); tap('Volgende'); time.sleep(38); shot('15_poort2')
+tap('Drie keer'); top(); tap('Alle poorten'); shot('14_poort1'); tap('Meting starten'); time.sleep(38); shot('15_poort2')
 bat(ac=0,status=3); time.sleep(3); bat(ac=1,status=2); time.sleep(40); shot('16_poorten'); tap('Sluiten'); crash('testen')
 top(); tap('Vergelijking',4); sh('input swipe 500 1500 500 900 300'); time.sleep(1); shot('17_vergelijking')
 tap('Stekker en kabel'); tap('Starten'); time.sleep(2); bat(ac=0,status=3); time.sleep(2); bat(ac=1,status=2); time.sleep(2); shot('18_stekkertest'); tap('Stoppen'); time.sleep(1); shot('19_stekker_uit'); tap('Sluiten')
@@ -76,7 +77,7 @@ try:
     i=Image.open('/tmp/y.png').convert('RGB'); print('JAAR',i.size); i.thumbnail((560,1200)); b=io.BytesIO(); i.save(b,'JPEG',quality=60); s=base64.b64encode(b.getvalue()).decode()
     for k in range(0,len(s),3000): print(f'\nSHOT|28_jaar|{s[k:k+3000]}|')
 except Exception as e: print('JAARFOUT',e)
-sh('input keyevent 4'); crash('batterij')
+sh('input keyevent 4'); time.sleep(1); sh(f'am start -n {P}/.MainActivity'); time.sleep(2); crash('batterij')
 tab('Logboek'); shot('29_logboek'); tap('Automatisch loggen',0); time.sleep(1); tap('Allow',0); time.sleep(2)
 sh('input swipe 500 1800 500 700 300'); time.sleep(1); shot('30_lijst')
 x=[t for t in text() if re.match(r'\d+ \w+\.? \d\d:\d\d',t)]; print('RIJEN',x)

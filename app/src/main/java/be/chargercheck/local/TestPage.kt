@@ -70,7 +70,7 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
         statusCard.addView(progress, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).also { it.setMargins(margin, activity.dp(4), margin, 0) })
-        next = statusCard.addButton("Volgende meting starten", side = 20) { job?.let(::beginPhase) }
+        next = statusCard.addButton("Meting starten", side = 20) { job?.let(::beginPhase) }
         statusCard.addButton("Stoppen", side = 20) { stop("Meting gestopt.") }
         statusCard.visibility = View.GONE
 
@@ -643,7 +643,9 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
             showBusy(true)
             progress.visibility = View.GONE
             next.visibility = View.GONE
-            plugTest = PlugTest().also { it.run() }
+            val test = PlugTest()
+            plugTest = test
+            test.run()
         }
     }
 
