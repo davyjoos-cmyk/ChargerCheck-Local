@@ -12,11 +12,18 @@ De nummers verwijzen naar de voorstellen uit de chat. Status: open, tenzij afgev
     Beter: het vermogen bij hetzelfde batterijpercentage, uit de laadcurve.
   - Geen poging vanaf 80 %.
   - In de lijst tonen of de lader gekozen of vermoed is, en eerdere beurten zonder lader achteraf herkennen.
-- [ ] **Nakijken: geladen mAh lijkt te laag bij snelladen (13T Pro).**
-  Logboek van 31/12/2026: 10 naar 72 % = 1958 mAh (32 mAh per %), 46 naar 59 % = 430 mAh (33 mAh per %),
-  50 naar 80 % = 1080 mAh (36 mAh per %). Bij 5000 mAh hoort ongeveer 50 mAh per %.
-  80 naar 100 % in 7 u 48 = 1305 mAh (65 mAh per %) is net te hoog.
-  Vergelijken met de ladingsteller; tot dan zijn capaciteit, slijtage en gezondheidsscore niet betrouwbaar.
+- [ ] **Capaciteit: verschil tussen geteld en ladingsteller (13T Pro).**
+  Eenheid, teken en grootte van de stroom kloppen (31/12/2026: ruw -6980000 bij +6980 mA). Het toestel meldt
+  1537 cycli en ongeveer 3753 mAh (75 %), dus veel slijtage is aannemelijk. Geteld in het logboek: 32 tot 36 mAh
+  per %, tegenover 37,5 volgens de teller; van 80 naar 100 % juist 65. Het percentage loopt dus niet gelijk met
+  de lading. Capaciteit daarom enkel uit een beurt van laag naar vol halen, en gedeeltelijke beurten minder
+  laten meetellen. De ladingsteller aan begin en einde van elke beurt mee bewaren.
+- [ ] **Lader meten: wachten tot het vermogen stabiel is.**
+  Op de 13T Pro duurt het 40 tot 45 s voor het vermogen vlak loopt; de meting begint nu al na 5 s en valt te
+  laag uit. Starten zodra het vermogen 10 s vlak is, met een maximum van 90 s.
+- [ ] **Laderherkenning zonder invoergegevens.**
+  De 13T Pro geeft geen maximale invoer door, dus enkel stekkertype en vermogen blijven over. Pas vergelijken als
+  het vermogen stabiel is, niet na 60 s vanaf het aansluiten.
 
 ## Live grafieken (open)
 
