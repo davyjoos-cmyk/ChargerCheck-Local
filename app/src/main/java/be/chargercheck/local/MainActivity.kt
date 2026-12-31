@@ -30,6 +30,10 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
         Hub.init(this)
 
+        val updater = Updater(this)
+        findViewById<TextView>(R.id.version).text = "Versie ${Hub.versionName(this)}"
+        findViewById<View>(R.id.update).setOnClickListener { updater.check() }
+
         live = LivePage(this)
         test = TestPage(this, findViewById(R.id.test_content))
         battery = BatteryPage(this, findViewById(R.id.battery_content))

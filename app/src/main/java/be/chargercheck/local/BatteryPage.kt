@@ -18,10 +18,15 @@ class BatteryPage(private val activity: MainActivity, private val root: ViewGrou
     fun show() {
         val r = Hub.history.lastOrNull() ?: return
         shownAt = r.at
+        // De lopende schermtijd meetellen; zonder service zijn de tussenliggende uren onbekend.
+        if (Hub.autoLog) Hub.markUsage(screenOn = true)
         root.removeAllViews()
         showHealth(r)
         showCapacityTest(r)
         showUse()
+        showDischarge(r)
+        showTrends()
+        showChargeAnalysis()
         showHabits()
         showRecords()
         showYear()
@@ -115,6 +120,112 @@ class BatteryPage(private val activity: MainActivity, private val root: ViewGrou
             if (Hub.autoLog) "Gemiddelde van de laatste 7 dagen met gegevens."
             else "Zet in het Logboek automatisch loggen aan om dit te meten."
         )
+    }
+
+    private fun showDischarge(r: Reading) {
+        root.addHeading("Deze ontlading")
+        val card = root.addCard()
+        val d = Hub.discharge
+        if (r.plugged || d == null) {
+            card.addNote("Verschijnt zodra je de lader uittrekt.")
+            return
+        }
+        card.addRow(if (d.exact) "Losgekoppeld" else "Eerste meting", "${sinceText(d.start)}\nbij ${d.startLevel} %")
+        card.addRow("Verbruikt", "${d.startLevel - r.level} % in ${duration(r.clock - d.start)}" +
+            (d.percentPerHour(r.clock, r.level)?.let { "\n${number(it, 1)} % per uur" } ?: ""))
+        if (d.onMs + d.offMs > 0) card.addRow("Scherm aan", duration(d.onMs))
+        Hub.runtimes(r).forEach {
+            card.addRow(it.label, "tot ${moment(r.clock + it.msLeft(r.level))}\n${duration(it.msLeft(r.level))}")
+        }
+    }
+
+    private fun sinceText(clock: Long) =
+        if (dateOf(clock) == dateOf(System.currentTimeMillis())) clockTime(clock) else dateTime(clock)
+
+    private fun showTrends() {
+        root.addHeading("Trends")
+        val card = root.addCard()
+        val now = System.currentTimeMillis()
+        fun daysAgo(days: Int) = dateOf(now - days * 86_400_000L)
+
+        val week = averageUse(store.days, daysAgo(6), daysAgo(0))
+        val before = averageUse(store.days, daysAgo(13), daysAgo(7))
+        card.addRow("Verbruik deze week", when {
+            week == null -> "Vanaf 12 uur gegevens"
+            before == null -> "${number(week, 0)} mA gemiddeld"
+            else -> "${number(week, 0)} mA gemiddeld\n${signed((week / before - 1) * 100, 0)} % tegenover vorige week"
+        }) {
+            activity.info("Verbruik deze week", "Gemiddelde stroom zonder lader, scherm aan en uit samen. Een sterke stijging " +
+                "wijst op ander gebruik, of op een app die meer op de achtergrond doet.")
+        }
+        val night = nightComparison(store.days)
+        val restless = night != null && night.first > night.second * 1.5 && night.first - night.second > 15
+        card.addRow("Laatste nacht", when {
+            night == null -> "Vanaf 4 nachten"
+            restless -> "${number(night.first, 0)} mA, normaal ${number(night.second, 0)}\nonrustiger dan gewoonlijk"
+            else -> "${number(night.first, 0)} mA, normaal ${number(night.second, 0)}"
+        }) {
+            activity.info("Laatste nacht", "Vergelijkt het verbruik met het scherm uit, tussen 0 en 6 uur, met je vorige " +
+                "nachten. Is het plots veel hoger, dan hield een app het toestel wakker. Kijk dan in het batterijverbruik " +
+                "van Android welke app dat was.")
+        }
+
+        val design = Hub.reader.designMah
+        val points = store.sessions.mapNotNull { s ->
+            (measuredCapacity(s) ?: partialCapacity(s))?.let { s.start to it }
+        }.filter { design != null && it.second / design in 0.3..1.3 }
+        val wear = design?.let { wear(points, it) }
+        card.addRow("Slijtage", when {
+            wear == null -> "Na 2 maanden en 6 lange beurten\n(nu ${points.size})"
+            wear.percentPerMonth >= -0.05 -> "Geen meetbare daling"
+            else -> "${number(-wear.percentPerMonth, 2)} % per maand"
+        }) {
+            activity.info("Slijtage", "Een rechte lijn door alle gemeten capaciteiten, uit beurten van minstens 40 %. Elke " +
+                "meting wijkt tot ongeveer 3 % af, dus pas na enkele maanden is de trend betrouwbaar.")
+        }
+        if (wear != null) {
+            card.addRow("80 % van nieuw rond", wear.monthsTo80?.let {
+                if (it > 60) "Later dan 5 jaar" else java.text.SimpleDateFormat("MMMM yyyy", java.util.Locale.getDefault())
+                    .format(java.util.Date(now + (it * 30 * 86_400_000L).toLong()))
+            } ?: "Niet te voorspellen") {
+                activity.info("80 % van nieuw", "Vanaf ongeveer 80 % merk je duidelijk dat de batterij korter meegaat. Dat is " +
+                    "het gebruikelijke moment om ze te vervangen. De datum trekt de huidige trend door.")
+            }
+        }
+        val capacity = Hub.capacityOrDesign()
+        card.addRow("Laadcycli in logboek", when {
+            capacity == null || store.sessions.isEmpty() -> "Nog geen gegevens"
+            else -> number(equivalentCycles(store.sessions, capacity), 1)
+        }) {
+            activity.info("Laadcycli", "Alle geladen mAh gedeeld door de capaciteit: twee keer 50 % is één cyclus. Telt vanaf je " +
+                "eerste laadbeurt in deze app.")
+        }
+    }
+
+    private fun showChargeAnalysis() {
+        root.addHeading("Laadanalyse")
+        val card = root.addCard()
+        val zones = chargeZones(store.sessions)
+        val best = zones.maxByOrNull { it.second }
+        card.addRow("Snelste laadzone",
+            best?.let { (from, watts) -> "$from tot ${from + 10} %\n${number(watts, 1)} W" } ?: "Nog geen gegevens") {
+            activity.info("Vermogen per zone", if (zones.isEmpty()) "Er zijn eerst laadbeurten nodig." else
+                zones.joinToString("\n") { (from, watts) -> "$from tot ${from + 10} %: ${number(watts, 1)} W" } +
+                    "\n\nWeinig tijd? Laad dan in de snelste zone en trek de lader uit waar het vermogen zakt.")
+        }
+        card.addRow("Van 20 naar 80 %", time20to80(store.sessions)?.let { duration(it) } ?: "Na een beurt van 20 tot 80 %")
+        val ranking = chargerRanking(store.sessions)
+        card.addRow("Snelste lader in logboek", ranking.firstOrNull()?.let { (id, watts, _) ->
+            "${store.chargerName(id)}\n${number(watts, 1)} W"
+        } ?: "Koppel laders aan je beurten") {
+            activity.info("Laders in het logboek", if (ranking.isEmpty()) {
+                "Kies bij een laadbeurt welke lader je gebruikte, of meet hem in Testen. Daarna herkent de app hem meestal zelf."
+            } else {
+                ranking.joinToString("\n") { (id, watts, count) ->
+                    "${store.chargerName(id)}: ${number(watts, 1)} W ($count ${if (count == 1) "beurt" else "beurten"})"
+                } + "\n\nGemiddeld vermogen onder 70 %, over echte laadbeurten."
+            })
+        }
     }
 
     private fun showHabits() {

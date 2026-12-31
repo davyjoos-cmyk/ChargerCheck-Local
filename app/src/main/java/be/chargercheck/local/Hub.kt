@@ -23,11 +23,13 @@ object Hub {
     val tracker = SessionTracker()
     val stability = StabilityDetector()
     val history = ArrayDeque<Reading>()
+    var discharge: Discharge? = null
+        private set
     var disconnects = 0
         private set
 
     private val resistance = ResistanceEstimator()
-    private val usage = UsageMeter { store.day(it) }
+    private val usage = UsageMeter({ store.day(it) }, ::countScreen)
     private var savedAt = 0L
     private var ready = false
 
@@ -46,6 +48,7 @@ object Hub {
         reader = BatteryReader(app, prefs)
         store = Store(app)
         tracker.current = store.loadOpen()
+        discharge = loadDischarge()
         detectKill(app)
 
         // Vangt ook onderbrekingen op die tussen twee metingen vallen. Leeft zolang het proces leeft.
@@ -65,6 +68,7 @@ object Hub {
         val previous = history.lastOrNull()
         history.addLast(reading)
         while (reading.at - history.first().at > HISTORY_MS) history.removeFirst()
+        updateDischarge(nextDischarge(discharge, reading.plugged, previous?.plugged == true, reading.clock, reading.level))
         stability.add(reading)
         resistance.add(reading)?.let(::saveResistance)
 
@@ -99,7 +103,38 @@ object Hub {
         store.saveDays()
     }
 
+    private fun countScreen(screenOn: Boolean, ms: Long) = updateDischarge(
+        discharge?.let { if (screenOn) it.copy(onMs = it.onMs + ms) else it.copy(offMs = it.offMs + ms) }
+    )
+
+    private fun updateDischarge(new: Discharge?) {
+        if (new == discharge) return
+        discharge = new
+        prefs.edit().putString(
+            "discharge", new?.let { "${it.start} ${it.startLevel} ${if (it.exact) 1 else 0} ${it.onMs} ${it.offMs}" }
+        ).apply()
+    }
+
+    private fun loadDischarge(): Discharge? {
+        val parts = prefs.getString("discharge", null)?.split(' ')?.mapNotNull { it.toLongOrNull() }
+        if (parts == null || parts.size != 5) return null
+        return Discharge(parts[0], parts[1].toInt(), parts[2] == 1L, parts[3], parts[4])
+    }
+
     // ---- Afgeleide gegevens ----
+
+    fun runtimes(r: Reading): List<Runtime> {
+        if (r.plugged || r.level < 1) return emptyList()
+        val own = runtimes(r.level, r.clock, discharge, store.days.take(7), currentDrain(history), capacityOrDesign())
+        val system = r.systemTimeLeftMs
+            ?.let { Runtime("Volgens Android", r.level * Session.HOUR_MS / it, Confidence.MEDIUM) }
+            ?: return own
+        // Het eigen verloop sinds het loskoppelen is het best controleerbaar en blijft vooraan.
+        val first = own.takeWhile { it.label.startsWith("Zoals sinds") }
+        return first + system + own.drop(first.size)
+    }
+
+    fun capacityOrDesign(): Double? = capacity()?.value ?: reader.designMah?.toDouble()
 
     /** Gemeten capaciteit als die er is, anders de ladingsteller, mits geloofwaardig. */
     fun capacity(): Estimate? {
@@ -112,6 +147,8 @@ object Hub {
                 if (measured.size >= 2) Confidence.HIGH else Confidence.MEDIUM
             )
         }
+        val partial = store.sessions.mapNotNull(::partialCapacity).filter(::plausible).take(5)
+        if (partial.size >= 2) return Estimate(partial.sorted()[partial.size / 2], Confidence.MEDIUM)
         val counted = history.lastOrNull()?.capacityMah ?: return null
         return if (plausible(counted)) Estimate(counted, Confidence.LOW) else null
     }

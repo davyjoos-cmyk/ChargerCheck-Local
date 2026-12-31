@@ -86,6 +86,7 @@ class BatteryReader(private val context: Context, private val prefs: SharedPrefe
             maxInputAmps = battery.getIntExtra("max_charging_current", 0).takeIf { it > 0 }?.let { it / 1e6 },
             maxInputVolts = battery.getIntExtra("max_charging_voltage", 0).takeIf { it > 0 }?.let { it / 1e6 },
             systemTimeToFullMs = systemTimeToFull(charging),
+            systemTimeLeftMs = systemTimeLeft(plug != 0),
             thermalStatus = if (Build.VERSION.SDK_INT >= 29) powerManager.currentThermalStatus else null
         )
     }
@@ -97,6 +98,15 @@ class BatteryReader(private val context: Context, private val prefs: SharedPrefe
             value <= 0 -> null
             value <= 30_000 -> value.toDouble()
             else -> value / 1000.0
+        }
+    }
+
+    private fun systemTimeLeft(plugged: Boolean): Long? {
+        if (plugged || Build.VERSION.SDK_INT < 31) return null
+        return try {
+            powerManager.batteryDischargePrediction?.toMillis()?.takeIf { it > 0 }
+        } catch (e: RuntimeException) {
+            null
         }
     }
 

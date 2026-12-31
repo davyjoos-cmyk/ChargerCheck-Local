@@ -6,6 +6,100 @@
     android:fitsSystemWindows="true"
     android:orientation="vertical">
 
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/card"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="20dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="4dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/app_name"
+                    android:textColor="@color/text_primary"
+                    android:textSize="18sp" />
+
+                <TextView
+                    android:id="@+id/version"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/update"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:paddingStart="18dp"
+                android:paddingEnd="18dp"
+                android:text="@string/check_update"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tab_live"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:background="@drawable/tab"
+                android:gravity="center"
+                android:text="@string/tab_live"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/tab_test"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:background="@drawable/tab"
+                android:gravity="center"
+                android:text="@string/tab_test"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/tab_battery"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:background="@drawable/tab"
+                android:gravity="center"
+                android:text="@string/tab_battery"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/tab_log"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:background="@drawable/tab"
+                android:gravity="center"
+                android:text="@string/tab_log"
+                android:textSize="16sp" />
+        </LinearLayout>
+    </LinearLayout>
+
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -23,18 +117,10 @@
                 android:padding="16dp">
 
                 <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:text="@string/app_name"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="16sp" />
-
-                <TextView
                     android:id="@+id/warning"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginBottom="12dp"
                     android:background="@drawable/warning_card"
                     android:padding="16dp"
                     android:textColor="@color/warm"
@@ -44,7 +130,6 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
                     android:background="@drawable/card"
                     android:orientation="vertical"
                     android:padding="20dp">
@@ -190,51 +275,4 @@
                 android:padding="16dp" />
         </ScrollView>
     </FrameLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/card"
-        android:orientation="horizontal">
-
-        <TextView
-            android:id="@+id/tab_live"
-            android:layout_width="0dp"
-            android:layout_height="56dp"
-            android:layout_weight="1"
-            android:background="@drawable/tap_background"
-            android:gravity="center"
-            android:text="@string/tab_live"
-            android:textSize="16sp" />
-
-        <TextView
-            android:id="@+id/tab_test"
-            android:layout_width="0dp"
-            android:layout_height="56dp"
-            android:layout_weight="1"
-            android:background="@drawable/tap_background"
-            android:gravity="center"
-            android:text="@string/tab_test"
-            android:textSize="16sp" />
-
-        <TextView
-            android:id="@+id/tab_battery"
-            android:layout_width="0dp"
-            android:layout_height="56dp"
-            android:layout_weight="1"
-            android:background="@drawable/tap_background"
-            android:gravity="center"
-            android:text="@string/tab_battery"
-            android:textSize="16sp" />
-
-        <TextView
-            android:id="@+id/tab_log"
-            android:layout_width="0dp"
-            android:layout_height="56dp"
-            android:layout_weight="1"
-            android:background="@drawable/tap_background"
-            android:gravity="center"
-            android:text="@string/tab_log"
-            android:textSize="16sp" />
-    </LinearLayout>
 </LinearLayout>
