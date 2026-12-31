@@ -2,6 +2,18 @@
 
 De nummers verwijzen naar de voorstellen uit de chat. Status: open, tenzij afgevinkt.
 
+## Live grafieken (open)
+
+Eén grafiekkaart op Live waarin je van grafiek wisselt, niet alles onder elkaar.
+
+- [ ] 151 Temperatuur over de tijd, met zones op 40 en 45 °C
+- [ ] 152 Batterijniveau met voorspelling: stippellijn tot 80 %, 100 % of leeg
+- [ ] 153 Huidige laadcurve over je gemiddelde curve (vraagt enkele beurten in het logboek)
+- [ ] 154 Deze beurt live over een eerdere beurt met een andere lader (idem)
+- [ ] 157 Wattmeter met naald en een streepje op de piek
+- [ ] 159 Ring rond het percentage: kleur volgens snelheid, resterende tijd in het midden
+- [ ] 166 Volledig scherm, liggend, met grote cijfers
+
 ## Updateknop
 
 - [x] **Updateknop** (gekozen: A, met internetpermissie)
