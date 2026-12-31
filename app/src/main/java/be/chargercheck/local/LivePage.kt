@@ -169,18 +169,18 @@ class LivePage(private val activity: MainActivity) {
             in15.text = NONE
             return
         }
-        fun moment(ms: Long) = "${duration(ms)}, om ${moment(r.clock + ms)}"
+        fun inTime(ms: Long) = "${duration(ms)}, om ${moment(r.clock + ms)}"
         timeTo80.text = if (r.level >= 80) "Bereikt" else {
-            predictor.timeTo(r.level, 80, watts)?.let { withConfidence(moment(it), predictor.confidence) } ?: NONE
+            predictor.timeTo(r.level, 80, watts)?.let { withConfidence(inTime(it), predictor.confidence) } ?: NONE
         }
-        timeToFull.text = r.systemTimeToFullMs?.let { "${moment(it)}\nvolgens Android" }
-            ?: predictor.timeTo(r.level, 100, watts)?.let { withConfidence(moment(it), predictor.confidence) }
+        timeToFull.text = r.systemTimeToFullMs?.let { "${inTime(it)}\nvolgens Android" }
+            ?: predictor.timeTo(r.level, 100, watts)?.let { withConfidence(inTime(it), predictor.confidence) }
             ?: NONE
         in15.text = predictor.levelAfter(r.level, 900_000, watts)
             ?.let { withConfidence("$it % (+${it - r.level})", predictor.confidence) } ?: NONE
     }
 
-    private fun showTimeLeft(r: Reading, left: Runtime?) {
+    private fun showTimeLeft(r: Reading, left: RuntimeEstimate?) {
         timeLeft.showRow(!r.plugged)
         checkpoint.showRow(!r.plugged && left != null)
         if (r.plugged) return

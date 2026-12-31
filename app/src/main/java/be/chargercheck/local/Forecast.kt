@@ -23,7 +23,7 @@ fun nextDischarge(current: Discharge?, plugged: Boolean, wasPlugged: Boolean, no
     else -> current
 }
 
-data class Runtime(val label: String, val percentPerHour: Double, val confidence: Confidence) {
+data class RuntimeEstimate(val label: String, val percentPerHour: Double, val confidence: Confidence) {
     fun msLeft(level: Int): Long = (level / percentPerHour * Session.HOUR_MS).toLong()
 }
 
@@ -39,11 +39,11 @@ fun currentDrain(history: List<Reading>): Double? {
 /** Schattingen van de resterende tijd, de meest bruikbare eerst. */
 fun runtimes(
     level: Int, now: Long, discharge: Discharge?, days: List<Day>, drainMa: Double?, capacityMah: Double?
-): List<Runtime> {
-    val result = ArrayList<Runtime>()
+): List<RuntimeEstimate> {
+    val result = ArrayList<RuntimeEstimate>()
     discharge?.percentPerHour(now, level)?.let {
         val hours = (now - discharge.start) / Session.HOUR_MS
-        result.add(Runtime(
+        result.add(RuntimeEstimate(
             if (discharge.exact) "Zoals sinds het loskoppelen" else "Zoals sinds de eerste meting", it,
             if (hours >= 3) Confidence.HIGH else Confidence.MEDIUM
         ))
@@ -52,13 +52,13 @@ fun runtimes(
         val ms = days.sumOf { it.onMs + it.offMs }
         val mah = days.sumOf { it.onMah + it.offMah }
         if (ms >= 6 * Session.HOUR_MS && mah > 0) {
-            result.add(Runtime("Zoals je gemiddelde dag", mah / (ms / Session.HOUR_MS) * 100 / capacityMah, Confidence.MEDIUM))
+            result.add(RuntimeEstimate("Zoals je gemiddelde dag", mah / (ms / Session.HOUR_MS) * 100 / capacityMah, Confidence.MEDIUM))
         }
-        drainMa?.let { result.add(Runtime("Zoals de laatste minuten", it * 100 / capacityMah, Confidence.LOW)) }
+        drainMa?.let { result.add(RuntimeEstimate("Zoals de laatste minuten", it * 100 / capacityMah, Confidence.LOW)) }
         val onMs = days.sumOf { it.onMs }
         val onMah = days.sumOf { it.onMah }
         if (onMs >= Session.HOUR_MS && onMah > 0) {
-            result.add(Runtime("Met het scherm voortdurend aan", onMah / (onMs / Session.HOUR_MS) * 100 / capacityMah, Confidence.MEDIUM))
+            result.add(RuntimeEstimate("Met het scherm voortdurend aan", onMah / (onMs / Session.HOUR_MS) * 100 / capacityMah, Confidence.MEDIUM))
         }
     }
     return result

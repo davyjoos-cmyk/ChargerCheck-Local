@@ -123,11 +123,11 @@ object Hub {
 
     // ---- Afgeleide gegevens ----
 
-    fun runtimes(r: Reading): List<Runtime> {
+    fun runtimes(r: Reading): List<RuntimeEstimate> {
         if (r.plugged || r.level < 1) return emptyList()
         val own = runtimes(r.level, r.clock, discharge, store.days.take(7), currentDrain(history), capacityOrDesign())
         val system = r.systemTimeLeftMs
-            ?.let { Runtime("Volgens Android", r.level * Session.HOUR_MS / it, Confidence.MEDIUM) }
+            ?.let { RuntimeEstimate("Volgens Android", r.level * Session.HOUR_MS / it, Confidence.MEDIUM) }
             ?: return own
         // Het eigen verloop sinds het loskoppelen is het best controleerbaar en blijft vooraan.
         val first = own.takeWhile { it.label.startsWith("Zoals sinds") }

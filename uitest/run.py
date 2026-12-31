@@ -57,7 +57,8 @@ for i in range(1,5):
         z=json.loads(json.dumps(y)); z['start']-=i*30*24*H; z['end']-=i*30*24*H; z['mah']*=1+0.008*i; z.pop('fullAt',None); S.append(z)
 for n,o in (('sessions',S),('tests',T),('days',D),('chargers',C)):
     json.dump(o,open(f'/tmp/{n}.json','w')); subprocess.run(['adb','push',f'/tmp/{n}.json','/data/local/tmp/'],capture_output=True); sh(f'chmod 644 /data/local/tmp/{n}.json; run-as {P} mkdir -p files; run-as {P} cp /data/local/tmp/{n}.json files/')
-sh(f'run-as {P} mkdir -p shared_prefs'); sh(f"echo '<map><int name=\"designMah\" value=\"5000\" /></map>' > /data/local/tmp/s.xml; chmod 644 /data/local/tmp/s.xml; run-as {P} cp /data/local/tmp/s.xml shared_prefs/settings.xml")
+xml='<map><int name="designMah" value="5000" /><string name="discharge">%d 71 1 5400000 12600000</string></map>'%(now-18000000)
+open('/tmp/s.xml','w').write(xml); subprocess.run(['adb','push','/tmp/s.xml','/data/local/tmp/']); sh(f'chmod 644 /data/local/tmp/s.xml; run-as {P} mkdir -p shared_prefs; run-as {P} cp /data/local/tmp/s.xml shared_prefs/settings.xml')
 sh('settings put global hide_error_dialogs 1'); sh(f'cmd locale set-app-locales {P} --user 0 --locales nl-BE'); time.sleep(40)
 sh('settings put system screen_off_timeout 1800000')
 sh('dumpsys battery unplug'); bat(level=44,status=3)
