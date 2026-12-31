@@ -11,7 +11,6 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
-import org.json.JSONObject
 
 /** De enige plek met netwerkverkeer: enkel GitHub, en enkel als de gebruiker op de knop tikt. */
 class Updater(private val activity: Activity) {
@@ -24,14 +23,11 @@ class Updater(private val activity: Activity) {
         busy = true
         val progress = message("Zoeken naar een nieuwe versie…", null)
         background(progress) {
-            val release = JSONObject(String(open(API).use { it.inputStream.readBytes() }))
-            val tag = release.getString("tag_name")
+            // GitHub verwijst door naar de nieuwste tag. Dat kent, anders dan de API, geen limiet per IP-adres.
+            val target = latestTarget()
+            val tag = target.substringAfterLast('/')
             val build = buildNumber(tag) ?: error("onbekend versienummer $tag")
-            val assets = release.getJSONArray("assets")
-            val url = (0 until assets.length()).map(assets::getJSONObject)
-                .firstOrNull { it.getString("name").endsWith(".apk") }
-                ?.getString("browser_download_url") ?: error("geen APK in de release")
-            require(url.startsWith("https://github.com/")) { "onverwacht downloadadres" }
+            val url = "$REPOSITORY/releases/download/$tag/$APK_NAME"
             val action = { progress.dismiss(); offer(tag, build, url) }
             action
         }
@@ -96,7 +92,11 @@ class Updater(private val activity: Activity) {
             val result = try {
                 work()
             } catch (e: Exception) {
-                val reason = if (e is java.io.IOException) "Controleer je internetverbinding." else "Reden: ${e.message}."
+                val reason = when (e) {
+                    is HttpError -> "GitHub gaf een fout (${e.code}). Probeer het later opnieuw."
+                    is java.io.IOException -> "Controleer je internetverbinding."
+                    else -> "Reden: ${e.message}."
+                }
                 val action = {
                     progress.dismiss()
                     message("Updaten lukt niet. $reason", "Sluiten")
@@ -116,12 +116,35 @@ class Updater(private val activity: Activity) {
         override fun close() = http.disconnect()
     }
 
+    private class HttpError(val code: Int) : java.io.IOException("HTTP $code")
+
+    private fun latestTarget(): String {
+        // Een hernoemde repository geeft eerst nog een extra doorverwijzing.
+        var address = "$REPOSITORY/releases/latest"
+        repeat(4) {
+            val http = URL(address).openConnection() as HttpURLConnection
+            http.instanceFollowRedirects = false
+            http.connectTimeout = 15_000
+            http.readTimeout = 15_000
+            http.setRequestProperty("User-Agent", "ChargerCheckLocal")
+            try {
+                val location = http.getHeaderField("Location")
+                if (http.responseCode !in 300..399 || location == null) throw HttpError(http.responseCode)
+                address = location
+            } finally {
+                http.disconnect()
+            }
+            if ("/releases/tag/" in address) return address
+        }
+        error("geen release gevonden")
+    }
+
     private fun open(address: String): Connection {
         val http = URL(address).openConnection() as HttpURLConnection
         http.connectTimeout = 15_000
         http.readTimeout = 30_000
         http.setRequestProperty("User-Agent", "ChargerCheckLocal")
-        if (http.responseCode != 200) throw java.io.IOException("HTTP ${http.responseCode}")
+        if (http.responseCode != 200) throw HttpError(http.responseCode)
         return Connection(http)
     }
 
@@ -131,6 +154,7 @@ class Updater(private val activity: Activity) {
             .show()
 
     private companion object {
-        const val API = "https://api.github.com/repos/davyjoos-cmyk/ChargerCheck-Local/releases/latest"
+        const val REPOSITORY = "https://github.com/davyjoos-cmyk/ChargerCheck-Local"
+        const val APK_NAME = "ChargerCheck-Local.apk"
     }
 }

@@ -32,6 +32,17 @@ fun duration(ms: Long): String {
 fun dateTime(clock: Long): String =
     SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date(clock))
 
+/** "18:54", "morgen 07:10" of "za 09:30". */
+fun moment(clock: Long): String = when (dateOf(clock)) {
+    dateOf(System.currentTimeMillis()) -> clockTime(clock)
+    dateOf(System.currentTimeMillis() + 86_400_000) -> "morgen ${clockTime(clock)}"
+    else -> SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(clock))
+}
+
+fun TextView.showRow(visible: Boolean) {
+    (parent as View).visibility = if (visible) View.VISIBLE else View.GONE
+}
+
 fun clockTime(clock: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(clock))
 
 fun Context.dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()

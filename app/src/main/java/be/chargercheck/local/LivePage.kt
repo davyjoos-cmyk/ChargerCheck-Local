@@ -13,7 +13,6 @@ class LivePage(private val activity: MainActivity) {
     private var chartMode = Hub.prefs.getInt("chartMode", 0)
     private var chartWindow = Hub.prefs.getInt("chartWindow", 1)
     private var selfTest: ArrayList<Reading>? = null
-    private val updater = Updater(activity)
 
     private val warning: TextView = activity.findViewById(R.id.warning)
     private val current: TextView = activity.findViewById(R.id.current)
@@ -32,6 +31,9 @@ class LivePage(private val activity: MainActivity) {
         "USB betekent dat het toestel een gewone USB-poort ziet, zoals die van een computer. Een echte lader verschijnt als Wall Charger.")
     private val charger = row(R.string.charger, "") { pickCharger() }
     private val why = row(R.string.why_speed, "") { explainSpeed() }
+    private val timeLeft = row(R.string.time_left, "") { explainTimeLeft() }
+    private val checkpoint = row(R.string.time_left,
+        "Het verwachte batterijpercentage op dat moment, als je het toestel blijft gebruiken zoals nu en niet laadt.")
     private val timeTo80 = row(R.string.time_to_80,
         "Berekend uit je huidige vermogen en je eerdere laadbeurten. Hoe meer beurten in het logboek, hoe betrouwbaarder.")
     private val timeToFull = row(R.string.time_to_full,
@@ -72,7 +74,6 @@ class LivePage(private val activity: MainActivity) {
     }
     private val design = settings.addRow(text(R.string.design_capacity)) { askDesignCapacity() }
     private val test = settings.addRow("Zelftest", "Starten") { startSelfTest() }
-    private val version = settings.addRow("Zoek update", "Versie ${Hub.versionName(activity)}") { updater.check() }
 
     init {
         val holder: ViewGroup = activity.findViewById(R.id.chart_holder)
@@ -97,7 +98,14 @@ class LivePage(private val activity: MainActivity) {
         val session = Hub.tracker.current
         val reason = speedReasons(r, session, typical, Hub.stability.isUnstable(r.at)).first()
         val slow = r.charging && r.watts != null && (r.watts!! < 10 || typical != null && r.watts!! < typical * 0.6)
-        speed.text = if (slow) "${text(speedLabel(r))}\n$reason" else text(speedLabel(r))
+        val left = Hub.runtimes(r).firstOrNull()
+        speed.text = when {
+            slow -> "${text(speedLabel(r))}\n$reason"
+            left != null -> "${text(speedLabel(r))}\nNog ongeveer ${duration(left.msLeft(r.level))}, tot ${moment(r.clock + left.msLeft(r.level))}"
+            else -> text(speedLabel(r))
+        }
+        showTimeLeft(r, left)
+        for (row in listOf(charger, why, timeTo80, timeToFull, in15, charged, maxInput, idle)) row.showRow(r.plugged)
         why.text = if (r.plugged) "Bekijken" else NONE
         charger.text = when {
             session == null -> NONE
@@ -161,15 +169,45 @@ class LivePage(private val activity: MainActivity) {
             in15.text = NONE
             return
         }
-        fun moment(ms: Long) = "${duration(ms)}, om ${clockTime(r.clock + ms)}"
+        fun inTime(ms: Long) = "${duration(ms)}, om ${moment(r.clock + ms)}"
         timeTo80.text = if (r.level >= 80) "Bereikt" else {
-            predictor.timeTo(r.level, 80, watts)?.let { withConfidence(moment(it), predictor.confidence) } ?: NONE
+            predictor.timeTo(r.level, 80, watts)?.let { withConfidence(inTime(it), predictor.confidence) } ?: NONE
         }
-        timeToFull.text = r.systemTimeToFullMs?.let { "${moment(it)}\nvolgens Android" }
-            ?: predictor.timeTo(r.level, 100, watts)?.let { withConfidence(moment(it), predictor.confidence) }
+        timeToFull.text = r.systemTimeToFullMs?.let { "${inTime(it)}\nvolgens Android" }
+            ?: predictor.timeTo(r.level, 100, watts)?.let { withConfidence(inTime(it), predictor.confidence) }
             ?: NONE
         in15.text = predictor.levelAfter(r.level, 900_000, watts)
             ?.let { withConfidence("$it % (+${it - r.level})", predictor.confidence) } ?: NONE
+    }
+
+    private fun showTimeLeft(r: Reading, left: RuntimeEstimate?) {
+        timeLeft.showRow(!r.plugged)
+        checkpoint.showRow(!r.plugged && left != null)
+        if (r.plugged) return
+        if (left == null) {
+            timeLeft.text = "Wordt berekend…"
+            return
+        }
+        val ms = left.msLeft(r.level)
+        timeLeft.text = withConfidence("${duration(ms)}, tot ${moment(r.clock + ms)}", left.confidence)
+        val time = nextCheckpoint(r.clock)
+        val expected = r.level - left.percentPerHour * (time - r.clock) / Session.HOUR_MS
+        (checkpoint.parent as ViewGroup).findViewById<TextView>(R.id.label).text = "Level at ${clockTime(time)}"
+        checkpoint.text = if (expected >= 1) "≈ ${number(expected, 0)} %" else "Leeg voor dat uur"
+        checkpoint.setTextColor(activity.getColor(if (expected >= 15) R.color.text_primary else R.color.warm))
+    }
+
+    private fun explainTimeLeft() {
+        val r = Hub.history.lastOrNull() ?: return
+        val all = Hub.runtimes(r)
+        if (all.isEmpty()) {
+            return activity.info("Resterende tijd", "Laat de app nog even openstaan zonder lader, dan volgt een schatting.")
+        }
+        activity.info("Resterende tijd", all.joinToString("\n\n") {
+            val ms = it.msLeft(r.level)
+            "${it.label}\n${duration(ms)}, tot ${moment(r.clock + ms)} (${number(it.percentPerHour, 1)} % per uur)"
+        } + "\n\nDe bovenste schatting staat op het scherm. Ze wordt beter naarmate je langer zonder lader bent, " +
+            "en met automatisch loggen kent de app ook je gemiddelde dag.")
     }
 
     private fun explainSpeed() {

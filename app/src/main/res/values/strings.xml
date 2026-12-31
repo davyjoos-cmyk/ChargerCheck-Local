@@ -12,6 +12,7 @@
     <string name="cycles">Charge Cycles</string>
     <string name="technology">Battery Technology</string>
     <string name="time_to_full">Time to Full</string>
+    <string name="time_left">Time Left</string>
     <string name="time_to_80">Time to 80 %</string>
     <string name="in_15_min">Level in 15 min</string>
     <string name="why_speed">Why This Speed?</string>
@@ -58,6 +59,7 @@
     <string name="sign_normal">Normaal</string>
     <string name="sign_inverted">Omgekeerd</string>
 
+    <string name="check_update">Zoek update</string>
     <string name="tab_live">Live</string>
     <string name="tab_test">Testen</string>
     <string name="tab_battery">Batterij</string>

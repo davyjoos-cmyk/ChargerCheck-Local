@@ -296,7 +296,10 @@ class Day(val date: Int) {
  * Verdeelt het verbruik over scherm aan, scherm uit en nacht (0 tot 6 uur). Kijkt alleen naar
  * de ladingsteller bij elke wissel van scherm of lader, dus er hoeft niets gepold te worden.
  */
-class UsageMeter(private val dayOf: (Int) -> Day) {
+class UsageMeter(
+    private val dayOf: (Int) -> Day,
+    private val onUse: (screenOn: Boolean, ms: Long) -> Unit = { _, _ -> }
+) {
     private class Mark(val clock: Long, val mah: Double, val screenOn: Boolean, val plugged: Boolean)
 
     private var last: Mark? = null
@@ -309,6 +312,7 @@ class UsageMeter(private val dayOf: (Int) -> Day) {
         val used = previous.mah - mah
         if (ms !in 1..DAY_MS || used < 0) return
 
+        onUse(previous.screenOn, ms)
         val day = dayOf(dateOf(clock))
         if (previous.screenOn) {
             day.onMah += used

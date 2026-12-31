@@ -29,6 +29,7 @@ data class Reading(
     val maxInputAmps: Double? = null,
     val maxInputVolts: Double? = null,
     val systemTimeToFullMs: Long? = null,
+    val systemTimeLeftMs: Long? = null,
     val thermalStatus: Int? = null
 ) {
     val plugged: Boolean get() = plug != 0
