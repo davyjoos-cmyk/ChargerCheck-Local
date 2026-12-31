@@ -1,8 +1,10 @@
 package be.chargercheck.local
 
 import android.app.AlertDialog
+import android.content.Intent
 import android.os.BatteryManager
 import android.text.InputType
+import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
@@ -10,17 +12,14 @@ import android.widget.TextView
 /** Tabblad Live: alle actuele waarden, de grafiek en de stroomcorrectie. */
 class LivePage(private val activity: MainActivity) {
     private val normalizer get() = Hub.reader.normalizer
-    private var chartMode = Hub.prefs.getInt("chartMode", 0)
-    private var chartWindow = Hub.prefs.getInt("chartWindow", 1)
     private var selfTest: ArrayList<Reading>? = null
 
     private val warning: TextView = activity.findViewById(R.id.warning)
     private val current: TextView = activity.findViewById(R.id.current)
     private val power: TextView = activity.findViewById(R.id.power)
     private val speed: TextView = activity.findViewById(R.id.speed)
-    private val chartTitle: TextView = activity.findViewById(R.id.chart_title)
-    private val chartSummary: TextView = activity.findViewById(R.id.chart_summary)
-    private val chart = ChartView(activity)
+    private val dial = DialView(activity)
+    private val panel = ChartPanel(activity, activity.findViewById(R.id.chart_holder))
 
     private val rows: ViewGroup = activity.findViewById(R.id.rows)
     private val level = row(R.string.battery_level,
@@ -76,18 +75,18 @@ class LivePage(private val activity: MainActivity) {
     private val test = settings.addRow("Zelftest", "Starten") { startSelfTest() }
 
     init {
-        val holder: ViewGroup = activity.findViewById(R.id.chart_holder)
-        holder.addChips(listOf("W", "mA", "Beide"), chartMode) {
-            chartMode = it
-            Hub.prefs.edit().putInt("chartMode", it).apply()
-            showChart()
+        dial.gauge = Hub.prefs.getBoolean("gauge", false)
+        activity.findViewById<ViewGroup>(R.id.dial_holder).apply {
+            addView(dial)
+            setOnClickListener {
+                dial.gauge = !dial.gauge
+                Hub.prefs.edit().putBoolean("gauge", dial.gauge).apply()
+                activity.refresh()
+            }
         }
-        holder.addChips(WINDOWS.map { "$it min" }, chartWindow) {
-            chartWindow = it
-            Hub.prefs.edit().putInt("chartWindow", it).apply()
-            showChart()
+        activity.findViewById<View>(R.id.fullscreen).setOnClickListener {
+            activity.startActivity(Intent(activity, FullscreenActivity::class.java))
         }
-        holder.addView(chart)
     }
 
     fun update(r: Reading) {
@@ -109,9 +108,7 @@ class LivePage(private val activity: MainActivity) {
         why.text = if (r.plugged) "Bekijken" else NONE
         charger.text = when {
             session == null -> NONE
-            session.chargerId == null -> "Onbekend"
-            session.chargerConfirmed -> Hub.store.chargerName(session.chargerId)
-            else -> "Vermoedelijk ${Hub.store.chargerName(session.chargerId)}"
+            else -> Hub.chargerLabel(session) ?: "Onbekend"
         }
 
         level.text = if (r.level >= 0) "${r.level} %" else NONE
@@ -144,7 +141,31 @@ class LivePage(private val activity: MainActivity) {
         design.text = Hub.reader.designMah?.let { "$it mAh" } ?: "Tik om in te vullen"
 
         warning.showIf(warnings(r).joinToString("\n"))
-        showChart()
+        showDial(r, predictor, left)
+        panel.show()
+    }
+
+    private fun showDial(r: Reading, predictor: Predictor, left: RuntimeEstimate?) {
+        val watts = r.watts ?: 0.0
+        val target = if (r.level < 80) 80 else 100
+        val toTarget = if (r.charging && !r.full) predictor.timeTo(r.level, target, watts) else null
+        val (time, caption) = when {
+            r.full -> "vol" to ""
+            toTarget != null -> duration(toTarget) to "tot $target %"
+            left != null -> duration(left.msLeft(r.level)) to "resterend"
+            else -> NONE to ""
+        }
+        val color = when {
+            !r.plugged && r.level <= 15 -> R.color.hot
+            !r.plugged -> R.color.second_line
+            watts < 0 -> R.color.warm
+            watts < 10 -> R.color.second_line
+            else -> R.color.accent
+        }
+        // Piek van deze laadbeurt, of zonder lader het hoogste verbruik van het laatste uur.
+        val peak = if (r.plugged) Hub.tracker.current?.maxWatts ?: watts
+        else Hub.history.filter { !it.plugged }.maxOfOrNull { Math.abs(it.watts ?: 0.0) } ?: 0.0
+        dial.show(r.level, watts, maxOf(peak, Math.abs(watts)), time, caption, color)
     }
 
     private fun warnings(r: Reading): List<String> = listOfNotNull(
@@ -221,7 +242,10 @@ class LivePage(private val activity: MainActivity) {
     private fun pickCharger() {
         val session = Hub.tracker.current
             ?: return activity.info(null, "Sluit eerst een lader aan. Laders toevoegen doe je in het tabblad Testen.")
-        activity.pickCharger { session.chargerId = it.id; session.chargerConfirmed = true; activity.refresh() }
+        activity.pickCharger {
+            Hub.confirmCharger(session, it.id)
+            activity.refresh()
+        }
     }
 
     private fun startSelfTest() {
@@ -240,47 +264,6 @@ class LivePage(private val activity: MainActivity) {
             normalizer.signMode != SignMode.AUTO || normalizer.invertedDetected != null, Hub.reader.designMah
         )
         activity.info("Zelftest", result.joinToString("\n\n") { (check, line) -> "${check.mark}  $line" })
-    }
-
-    private fun showChart() {
-        val now = Hub.history.lastOrNull()?.at ?: return
-        val minutes = WINDOWS[chartWindow]
-        val seconds = minutes * 60.0
-        val visible = Hub.history.filter { now - it.at <= minutes * 60_000L }
-        // Lange vensters uitdunnen: meer punten dan pixels heeft geen zin.
-        val step = visible.size / 600 + 1
-        val xs = ArrayList<Double>()
-        val watts = ArrayList<Double>()
-        val amps = ArrayList<Double>()
-        var previous = 0L
-        visible.forEachIndexed { i, r ->
-            if (i % step != 0 && i != visible.lastIndex) return@forEachIndexed
-            if (previous != 0L && r.at - previous > GAP_MS + step * 1000L) {
-                xs.add((r.at - now) / 1000.0)
-                watts.add(Double.NaN)
-                amps.add(Double.NaN)
-            }
-            xs.add((r.at - now) / 1000.0)
-            watts.add(r.watts ?: Double.NaN)
-            amps.add(r.milliAmps ?: Double.NaN)
-            previous = r.at
-        }
-        val x = xs.toDoubleArray()
-        val power = ChartLine(x, watts.toDoubleArray(), "W", 1)
-        val current = ChartLine(x, amps.toDoubleArray(), "mA", 0)
-        val main = if (chartMode == 1) current else power
-        chart.show(
-            main, if (chartMode == 2) current else null, -seconds, 0.0,
-            listOf("-$minutes min", "nu"), "Grafiek start na enkele seconden"
-        ) { if (it > -1) "nu" else if (it > -60) "${number(it, 0)} s" else "${number(it / 60, 1)} min" }
-
-        chartTitle.text = listOf("Vermogen", "Stroom", "Vermogen (groen) en stroom (blauw)")[chartMode]
-        val values = visible.mapNotNull { if (chartMode == 1) it.milliAmps else it.watts }
-        chartSummary.text = if (values.isEmpty()) NONE else {
-            "Min ${number(values.minOrNull()!!, main.decimals)}  ·  gem. ${number(values.average(), main.decimals)}" +
-                "  ·  max ${number(values.maxOrNull()!!, main.decimals)} ${main.unit}"
-        }
-        chart.contentDescription = "${chartTitle.text}. ${chartSummary.text}"
     }
 
     private fun capacityText(r: Reading): String {
@@ -366,9 +349,7 @@ class LivePage(private val activity: MainActivity) {
     companion object {
         private const val WARM = 40.0
         private const val HOT = 45.0
-        private val WINDOWS = listOf(1, 5, 15, 60)
         private const val SELF_TEST_COUNT = 10
-        private const val GAP_MS = 10_000L
 
         fun temperatureColor(value: Double?): Int = when {
             value == null || value < WARM -> R.color.text_primary

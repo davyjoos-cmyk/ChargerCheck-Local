@@ -23,6 +23,17 @@ object Hub {
     val tracker = SessionTracker()
     val stability = StabilityDetector()
     val history = ArrayDeque<Reading>()
+
+    /** Er loopt een meting die met het scherm uit moet doorgaan; de service leest dan elke seconde. */
+    var measuring = false
+
+    /** Krijgt de metingen van de service zolang het scherm van de app niet zichtbaar is. */
+    var listener: ((Reading) -> Unit)? = null
+
+    var network = Network.UNKNOWN
+        private set
+    private var lastLevel = -1
+    private var lastLevelAt = 0L
     var discharge: Discharge? = null
         private set
     var disconnects = 0
@@ -68,7 +79,9 @@ object Hub {
         val previous = history.lastOrNull()
         history.addLast(reading)
         while (reading.at - history.first().at > HISTORY_MS) history.removeFirst()
-        updateDischarge(nextDischarge(discharge, reading.plugged, previous?.plugged == true, reading.clock, reading.level))
+        trackDischarge(reading, previous?.plugged == true)
+        noteLevel(reading.level, reading.plugged)
+        if (reading.capacityMah != null) saveCounterCapacity(reading.capacityMah!!)
         stability.add(reading)
         resistance.add(reading)?.let(::saveResistance)
 
@@ -81,7 +94,7 @@ object Hub {
         val dt = if (previous != null) reading.at - previous.at else 0
         if (dt in 1..20_000 && (reading.temperature ?: 0.0) >= HOT) store.day(dateOf(reading.clock)).hotMs += dt
 
-        tracker.current?.let { if (it.chargerId == null && it.chargeMs >= 60_000) recognize(it, reading) }
+        tracker.current?.let { if (it.chargerId == null) recognize(it, reading) }
         if (finished != null) store.addSession(finished)
         if (finished != null || reading.at - savedAt > SAVE_MS) flush()
         return reading
@@ -99,7 +112,7 @@ object Hub {
     fun markUsage(screenOn: Boolean) {
         val r = reader.read() ?: return
         val mah = r.remainingMah ?: reader.designMah?.let { it * r.level / 100.0 }
-        usage.mark(r.clock, mah, screenOn, r.plugged)
+        usage.mark(r.clock, mah, screenOn, r.plugged, network)
         store.saveDays()
     }
 
@@ -107,18 +120,54 @@ object Hub {
         discharge?.let { if (screenOn) it.copy(onMs = it.onMs + ms) else it.copy(offMs = it.offMs + ms) }
     )
 
+    fun networkChanged(new: Network, screenOn: Boolean) {
+        if (new == network) return
+        network = new
+        markUsage(screenOn)
+    }
+
+    private fun trackDischarge(r: Reading, wasPlugged: Boolean) {
+        val old = discharge
+        if (old != null && r.plugged) {
+            finishDischarge(old, r.clock, r.level, r.remainingMah)?.let(store::addDischarge)
+        }
+        updateDischarge(nextDischarge(old, r.plugged, wasPlugged, r.clock, r.level, r.remainingMah))
+    }
+
+    /** Merkt plotse sprongen in het percentage op; wordt ook bij elke batterijmelding van Android aangeroepen. */
+    fun noteLevel(level: Int, plugged: Boolean) {
+        if (level == lastLevel && !plugged) return
+        val now = SystemClock.elapsedRealtime()
+        if (!plugged && isJump(lastLevel, level, now - lastLevelAt)) {
+            val all = (listOf("${System.currentTimeMillis()} $lastLevel $level") + jumpLines()).take(50)
+            prefs.edit().putString("jumps", all.joinToString("\n")).apply()
+        }
+        // Tijdens het laden loopt het percentage anders; begin na het loskoppelen opnieuw.
+        lastLevel = if (plugged) -1 else level
+        lastLevelAt = now
+    }
+
+    private fun jumpLines() = (prefs.getString("jumps", "") ?: "").split('\n').filter { it.isNotEmpty() }
+
+    /** Sprongen van de laatste 30 dagen: tijdstip, van en naar. */
+    fun jumps(): List<Triple<Long, Int, Int>> = jumpLines().mapNotNull { line ->
+        val parts = line.split(' ').mapNotNull { it.toLongOrNull() }
+        if (parts.size == 3) Triple(parts[0], parts[1].toInt(), parts[2].toInt()) else null
+    }.filter { System.currentTimeMillis() - it.first < 30L * 86_400_000 }
+
     private fun updateDischarge(new: Discharge?) {
         if (new == discharge) return
         discharge = new
         prefs.edit().putString(
-            "discharge", new?.let { "${it.start} ${it.startLevel} ${if (it.exact) 1 else 0} ${it.onMs} ${it.offMs}" }
+            "discharge", new?.let { "${it.start} ${it.startLevel} ${if (it.exact) 1 else 0} ${it.onMs} ${it.offMs} ${it.startMah?.toLong() ?: -1}" }
         ).apply()
     }
 
     private fun loadDischarge(): Discharge? {
         val parts = prefs.getString("discharge", null)?.split(' ')?.mapNotNull { it.toLongOrNull() }
-        if (parts == null || parts.size != 5) return null
-        return Discharge(parts[0], parts[1].toInt(), parts[2] == 1L, parts[3], parts[4])
+        if (parts == null || parts.size < 5) return null
+        val mah = parts.getOrNull(5)?.takeIf { it > 0 }?.toDouble()
+        return Discharge(parts[0], parts[1].toInt(), parts[2] == 1L, parts[3], parts[4], mah)
     }
 
     // ---- Afgeleide gegevens ----
@@ -128,6 +177,8 @@ object Hub {
         val own = runtimes(r.level, r.clock, discharge, store.days.take(7), currentDrain(history), capacityOrDesign())
         val system = r.systemTimeLeftMs
             ?.let { RuntimeEstimate("Volgens Android", r.level * Session.HOUR_MS / it, Confidence.MEDIUM) }
+            // Vlak na het loskoppelen geeft Android soms een onzinnige waarde.
+            ?.takeIf { it.percentPerHour in 0.1..60.0 }
             ?: return own
         // Het eigen verloop sinds het loskoppelen is het best controleerbaar en blijft vooraan.
         val first = own.takeWhile { it.label.startsWith("Zoals sinds") }
@@ -136,27 +187,51 @@ object Hub {
 
     fun capacityOrDesign(): Double? = capacity()?.value ?: reader.designMah?.toDouble()
 
-    /** Gemeten capaciteit als die er is, anders de ladingsteller, mits geloofwaardig. */
+    /**
+     * Beste schatting: een volledige laadbeurt van laag tot vol, anders de ladingsteller van het toestel.
+     * Gedeeltelijke beurten zijn te onnauwkeurig om alleen op te steunen, maar kunnen de teller wel bevestigen.
+     */
     fun capacity(): Estimate? {
         val design = reader.designMah
         fun plausible(mah: Double) = design == null || mah / design in 0.3..1.3
+        fun median(values: List<Double>) = values.sorted()[values.size / 2]
         val measured = store.sessions.mapNotNull(::measuredCapacity).filter(::plausible).take(3)
         if (measured.isNotEmpty()) {
-            return Estimate(
-                measured.sorted()[measured.size / 2],
-                if (measured.size >= 2) Confidence.HIGH else Confidence.MEDIUM
-            )
+            return Estimate(median(measured), if (measured.size >= 2) Confidence.HIGH else Confidence.MEDIUM)
         }
         val partial = store.sessions.mapNotNull(::partialCapacity).filter(::plausible).take(5)
-        if (partial.size >= 2) return Estimate(partial.sorted()[partial.size / 2], Confidence.MEDIUM)
-        val counted = history.lastOrNull()?.capacityMah ?: return null
-        return if (plausible(counted)) Estimate(counted, Confidence.LOW) else null
+        val counted = prefs.getFloat("counterCapacity", 0f).toDouble().takeIf { it > 0 && plausible(it) }
+        if (counted != null) {
+            val confirmed = partial.isNotEmpty() && median(partial) / counted in 0.9..1.1
+            return Estimate(counted, if (confirmed) Confidence.MEDIUM else Confidence.LOW)
+        }
+        return if (partial.size >= 2) Estimate(median(partial), Confidence.LOW) else null
+    }
+
+    /** Gladgestreken: één procent afronding op het niveau geeft al enkele procenten verschil. */
+    private fun saveCounterCapacity(value: Double) {
+        val old = prefs.getFloat("counterCapacity", 0f)
+        val new = if (old <= 0) value.toFloat() else old + (value.toFloat() - old) * 0.02f
+        if (Math.abs(new - old) >= 1) prefs.edit().putFloat("counterCapacity", new).apply()
+    }
+
+    /** Gemiddeld verbruik in % per uur over de laatste dagen, of uit de laatste ontladingen. */
+    fun typicalPercentPerHour(): Double? {
+        val capacity = capacityOrDesign()
+        val days = store.days.take(14)
+        val ms = days.sumOf { it.onMs + it.offMs }
+        if (capacity != null && ms >= 12 * Session.HOUR_MS) {
+            return days.sumOf { it.onMah + it.offMah } / (ms / Session.HOUR_MS) * 100 / capacity
+        }
+        val recent = store.discharges.take(10)
+        val hours = recent.sumOf { it.end - it.start } / Session.HOUR_MS
+        return if (hours >= 6) recent.sumOf { it.used } / hours else null
     }
 
     fun predictor(): Predictor {
         val capacity = capacity()?.value ?: reader.designMah?.toDouble()
         val charger = tracker.current?.chargerId
-        val key = "${store.sessions.size}|$charger|${capacity?.toInt()}"
+        val key = "${store.sessions.size}|${store.revision}|$charger|${capacity?.toInt()}"
         predictor?.let { if (key == predictorKey) return it }
         val same = store.sessions.filter { charger != null && it.chargerId == charger }
         predictorKey = key
@@ -176,15 +251,47 @@ object Hub {
         prefs.edit().putString("resistance", all.joinToString(" ") { it.toInt().toString() }).apply()
     }
 
+    private var triedAt = 0L
+
+    /** Pas vergelijken als het vermogen vlak is: tijdens het opbouwen lijken alle laders op elkaar. */
     private fun recognize(session: Session, r: Reading) {
-        if (r.level >= 80 || r.watts == null) return
-        val now = Fingerprint(null, r.plug, r.maxInputAmps, r.maxInputVolts, session.averageWatts, r.level)
-        val known = store.tests.map {
-            Fingerprint(it.chargerId, it.plug, it.inputAmps, it.inputVolts, it.stats.watts, it.stats.level)
-        } + store.sessions.filter { it.chargerConfirmed }.map {
-            Fingerprint(it.chargerId, it.plug, it.inputAmps, it.inputVolts, it.averageWatts, it.startLevel)
+        if (session.chargeMs < 20_000 || r.at - triedAt < 10_000 || r.level < 0) return
+        val recent = history.takeLastWhile { r.at - it.at <= 20_000 && it.charging }
+        if (!isSteady(recent) && session.chargeMs < 180_000) return
+        triedAt = r.at
+        val watts = recent.mapNotNull { it.watts }
+        if (watts.isEmpty() || watts.average() < 1) return
+        val now = ChargerProfile(null, r.plug, r.maxInputAmps, r.maxInputVolts, mapOf(r.level to watts.average()))
+        session.chargerId = guessCharger(now, knownChargers(r.screenOn))?.chargerId
+    }
+
+    /** Gemeten en gekozen laders. Metingen met een andere schermstand tellen niet mee: die geven een ander vermogen. */
+    private fun knownChargers(screenOn: Boolean?): List<ChargerProfile> =
+        store.tests.filter { screenOn == null || it.screenOff != screenOn }.map {
+            ChargerProfile(it.chargerId, it.plug, it.inputAmps, it.inputVolts, mapOf(it.stats.level to it.stats.watts))
+        } + store.sessions.filter { it.chargerConfirmed }.take(60).map { it.profile() }
+
+    /** Na een nieuwe keuze of meting: oudere beurten zonder bevestigde lader opnieuw bekijken. */
+    fun recognizeEarlier() {
+        val known = knownChargers(null)
+        for (s in store.sessions.filter { !it.chargerConfirmed }.take(60)) {
+            val guess = guessCharger(s.profile(), known)?.chargerId
+            if (guess != s.chargerId) {
+                s.chargerId = guess
+                store.saveSession(s)
+            }
         }
-        session.chargerId = guessCharger(now, known)?.chargerId
+    }
+
+    fun confirmCharger(session: Session, chargerId: String) {
+        session.chargerId = chargerId
+        session.chargerConfirmed = true
+        if (session !== tracker.current) store.saveSession(session)
+        recognizeEarlier()
+    }
+
+    fun chargerLabel(session: Session): String? = session.chargerId?.let {
+        if (session.chargerConfirmed) store.chargerName(it) else "vermoedelijk ${store.chargerName(it)}"
     }
 
     // ---- Bewaken van de logservice ----

@@ -101,7 +101,7 @@ private fun ViewGroup.block(top: Int) = LinearLayout.LayoutParams(
 
 /** Rij keuzeknoppen; [onSelect] krijgt de gekozen plaats. */
 fun ViewGroup.addChips(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    val row = LinearLayout(context)
+    val row = LinearLayout(context).apply { isBaselineAligned = false }
     val chips = options.map { TextView(context).apply { text = it } }
     fun mark(index: Int) = chips.forEachIndexed { i, chip ->
         chip.isSelected = i == index
@@ -111,12 +111,14 @@ fun ViewGroup.addChips(options: List<String>, selected: Int, onSelect: (Int) -> 
     chips.forEachIndexed { i, chip ->
         chip.gravity = Gravity.CENTER
         chip.textSize = 14f
-        chip.setPadding(context.dp(4), context.dp(12), context.dp(4), context.dp(12))
+        chip.maxLines = 1
+        chip.setPadding(context.dp(6), 0, context.dp(6), 0)
+        chip.setAutoSizeTextTypeUniformWithConfiguration(9, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         chip.setOnClickListener {
             mark(i)
             onSelect(i)
         }
-        row.addView(chip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+        row.addView(chip, LinearLayout.LayoutParams(0, context.dp(46), 1f).apply {
             if (i > 0) marginStart = context.dp(6)
         })
     }

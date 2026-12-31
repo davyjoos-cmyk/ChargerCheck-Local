@@ -87,7 +87,8 @@ class BatteryReader(private val context: Context, private val prefs: SharedPrefe
             maxInputVolts = battery.getIntExtra("max_charging_voltage", 0).takeIf { it > 0 }?.let { it / 1e6 },
             systemTimeToFullMs = systemTimeToFull(charging),
             systemTimeLeftMs = systemTimeLeft(plug != 0),
-            thermalStatus = if (Build.VERSION.SDK_INT >= 29) powerManager.currentThermalStatus else null
+            thermalStatus = if (Build.VERSION.SDK_INT >= 29) powerManager.currentThermalStatus else null,
+            screenOn = powerManager.isInteractive
         )
     }
 

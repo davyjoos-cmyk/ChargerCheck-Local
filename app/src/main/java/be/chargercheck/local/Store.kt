@@ -33,7 +33,8 @@ class ChargerTest(
     val runs: Int = 1,
     val plug: Int = 0,
     val inputAmps: Double? = null,
-    val inputVolts: Double? = null
+    val inputVolts: Double? = null,
+    val screenOff: Boolean = false
 )
 
 /** Resultaat van een experiment, in gewone tekst. */
@@ -49,7 +50,12 @@ class Store(context: Context) {
     val tests: MutableList<ChargerTest> = readList("tests.json", ::testFrom)
     val experiments: MutableList<Experiment> = readList("experiments.json", ::experimentFrom)
     val days: MutableList<Day> = readList("days.json", ::dayFrom)
+    val discharges: MutableList<DischargeRecord> = readList("discharges.json", ::dischargeFrom)
     val sessions: MutableList<Session> = loadSessions()
+
+    /** Stijgt bij elke wijziging aan laders of laadbeurten, zodat schermen weten dat ze moeten vernieuwen. */
+    var revision = 0
+        private set
 
     init {
         importOldSessions()
@@ -66,7 +72,10 @@ class Store(context: Context) {
 
     fun chargerName(id: String?): String = charger(id)?.name ?: "Verwijderde lader"
 
-    fun saveChargers() = write("chargers.json", chargers.map(::toJson))
+    fun saveChargers() {
+        revision++
+        write("chargers.json", chargers.map(::toJson))
+    }
 
     fun removeCharger(charger: Charger) {
         chargers.remove(charger)
@@ -113,6 +122,12 @@ class Store(context: Context) {
         while (days.size > MAX_DAYS) days.removeAt(days.size - 1)
     }
 
+    fun addDischarge(record: DischargeRecord) {
+        discharges.add(0, record)
+        while (discharges.size > MAX_DISCHARGES) discharges.removeAt(discharges.size - 1)
+        write("discharges.json", discharges.map(::toJson))
+    }
+
     fun saveDays() = write("days.json", days.map(::toJson))
 
     // ---- Laadbeurten ----
@@ -124,6 +139,7 @@ class Store(context: Context) {
     }
 
     fun saveSession(session: Session) {
+        revision++
         val values = ContentValues().apply {
             put("start", session.start)
             put("data", toJson(session).toString())
@@ -139,6 +155,7 @@ class Store(context: Context) {
     }
 
     fun removeSession(session: Session) {
+        revision++
         sessions.remove(session)
         writer.execute {
             database.writableDatabase.delete("session", "start = ?", arrayOf(session.start.toString()))
@@ -239,6 +256,7 @@ class Store(context: Context) {
         .put("v", t.stats.volts).put("spread", t.stats.spreadPercent).put("dips", t.stats.dips)
         .put("level", t.stats.level).putOpt("temp", t.stats.temperature)
         .put("runs", t.runs).put("plug", t.plug).putOpt("inA", t.inputAmps).putOpt("inV", t.inputVolts)
+        .put("screenOff", t.screenOff)
 
     private fun testFrom(o: JSONObject) = ChargerTest(
         o.getLong("time"),
@@ -248,7 +266,8 @@ class Store(context: Context) {
             o.getDouble("ma"), o.getDouble("w"), o.getDouble("maxW"), o.getDouble("v"),
             o.getDouble("spread"), o.getInt("dips"), o.getInt("level"), o.number("temp")
         ),
-        o.optInt("runs", 1), o.optInt("plug"), o.number("inA"), o.number("inV")
+        o.optInt("runs", 1), o.optInt("plug"), o.number("inA"), o.number("inV"),
+        o.optBoolean("screenOff")
     )
 
     /** Versie 1.1 bewaarde alleen de naam van de lader. */
@@ -266,6 +285,7 @@ class Store(context: Context) {
         .put("date", d.date).put("onMah", d.onMah).put("onMs", d.onMs)
         .put("offMah", d.offMah).put("offMs", d.offMs)
         .put("nightMah", d.nightMah).put("nightMs", d.nightMs).put("hotMs", d.hotMs)
+        .put("netMah", JSONArray(d.netMah.toList())).put("netMs", JSONArray(d.netMs.toList()))
 
     private fun dayFrom(o: JSONObject) = Day(o.getInt("date")).apply {
         onMah = o.getDouble("onMah")
@@ -275,6 +295,28 @@ class Store(context: Context) {
         nightMah = o.getDouble("nightMah")
         nightMs = o.getLong("nightMs")
         hotMs = o.getLong("hotMs")
+        for (i in netMs.indices) {
+            netMah[i] = o.optJSONArray("netMah")?.optDouble(i, 0.0) ?: 0.0
+            netMs[i] = o.optJSONArray("netMs")?.optLong(i) ?: 0
+        }
+    }
+
+    private fun toJson(d: DischargeRecord) = JSONObject()
+        .put("start", d.start).put("end", d.end).put("from", d.startLevel).put("to", d.endLevel)
+        .putOpt("mah", d.mah).put("onMs", d.onMs).put("offMs", d.offMs)
+
+    private fun dischargeFrom(o: JSONObject) = DischargeRecord(
+        o.getLong("start"), o.getLong("end"), o.getInt("from"), o.getInt("to"),
+        o.number("mah"), o.getLong("onMs"), o.getLong("offMs")
+    )
+
+    private fun toJson(p: ScreenPart) = JSONArray().put(p.ms).put(p.wattMs).put(p.levelMs)
+
+    private fun read(p: ScreenPart, a: JSONArray?) {
+        if (a == null) return
+        p.ms = a.getLong(0)
+        p.wattMs = a.getDouble(1)
+        p.levelMs = a.getDouble(2)
     }
 
     private fun toJson(s: Session): JSONObject {
@@ -296,6 +338,8 @@ class Store(context: Context) {
             .putOpt("inA", s.inputAmps).putOpt("inV", s.inputVolts)
             .putOpt("charger", s.chargerId).put("confirmed", s.chargerConfirmed)
             .putOpt("throttled", s.throttledAtLevel).put("curve", curve)
+            .put("on", toJson(s.screenOn)).put("off", toJson(s.screenOff))
+            .putOpt("counter0", s.startCounter).putOpt("counter1", s.endCounter)
     }
 
     private fun sessionFrom(o: JSONObject) = Session(o.getLong("start"), o.getInt("startLevel")).apply {
@@ -317,6 +361,10 @@ class Store(context: Context) {
         chargerId = if (o.has("charger")) o.getString("charger") else null
         chargerConfirmed = o.optBoolean("confirmed")
         throttledAtLevel = if (o.has("throttled")) o.getInt("throttled") else null
+        read(screenOn, o.optJSONArray("on"))
+        read(screenOff, o.optJSONArray("off"))
+        startCounter = o.number("counter0")
+        endCounter = o.number("counter1")
         val curve = o.getJSONArray("curve")
         for (i in 0 until curve.length()) {
             val point = curve.getJSONArray(i)
@@ -354,5 +402,6 @@ class Store(context: Context) {
         const val MAX_SESSIONS = 2000
         const val MAX_EXPERIMENTS = 50
         const val MAX_DAYS = 400
+        const val MAX_DISCHARGES = 300
     }
 }

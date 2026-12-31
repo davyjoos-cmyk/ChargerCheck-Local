@@ -67,6 +67,17 @@ class BatteryPage(private val activity: MainActivity, private val root: ViewGrou
         card.addRow("Boven 40 °C, 30 dagen", duration((hot * Session.HOUR_MS).toLong())) {
             activity.info("Boven 40 °C", "Geteld tijdens het laden met automatisch loggen, en zolang de app openstaat.")
         }
+        val jumps = Hub.jumps()
+        if (percent != null) {
+            val advice = replacementAdvice(percent, capacity!!.confidence, r.cycles, Hub.typicalPercentPerHour(), jumps.size)
+            card.addRow("Vervangadvies", advice.title) { activity.info(advice.title, advice.text) }
+        }
+        card.addRow("Plotse sprongen, 30 dagen", if (jumps.isEmpty()) "Geen gezien" else "${jumps.size}") {
+            activity.info("Plotse sprongen", (if (jumps.isEmpty()) "" else jumps.take(10).joinToString("\n") { (time, from, to) ->
+                "${dateTime(time)}: van $from naar $to %"
+            } + "\n\n") + "Zakt het percentage in één keer 3 punten of meer, dan kan de batterij haar spanning niet goed " +
+                "vasthouden. Een enkele keer zegt weinig; herhaaldelijk wijst op slijtage. Vraagt automatisch loggen.")
+        }
         card.addRow("Diepe ontladingen, 90 dagen", "$deep") {
             activity.info("Diepe ontladingen", "Hoe vaak je de lader aansloot bij 10 % of minder, volgens het logboek.")
         }
@@ -93,6 +104,15 @@ class BatteryPage(private val activity: MainActivity, private val root: ViewGrou
             card.addRow(dateTime(s.start), "${number(mah, 0)} mAh" +
                 (design?.let { " (${number(mah * 100 / it, 0)} %)" } ?: ""))
         }
+        val discharged = store.discharges.mapNotNull { d -> d.capacity?.let { d to it } }.take(3)
+        for ((d, mah) in discharged) {
+            card.addRow("Ontladen, ${dateTime(d.end)}", "${number(mah, 0)} mAh" +
+                (design?.let { " (${number(mah * 100 / it, 0)} %)" } ?: "")) {
+                activity.info("Capaciteit uit het ontladen", "Van ${d.startLevel} naar ${d.endLevel} % verbruikte je " +
+                    "${number(d.mah ?: 0.0, 0)} mAh volgens de teller van het toestel. Dit is een controle op de laadtest. " +
+                    "Liggen beide ver uiteen, dan is de teller of het percentage niet goed geijkt.")
+            }
+        }
         if (results.isEmpty()) {
             card.addNote("De app telt de lading van onder 25 % tot vol. Dat is nauwkeuriger dan de teller van het toestel.")
         }
@@ -116,10 +136,28 @@ class BatteryPage(private val activity: MainActivity, private val root: ViewGrou
             val mah = nights.map { it.nightMah * 6 * 3_600_000 / it.nightMs }.average()
             "${number(mah, 0)} mAh" + (capacity?.let { "\n${number(mah * 100 / it, 1)} %" } ?: "")
         })
+        addNetwork(card)
         card.addNote(
             if (Hub.autoLog) "Gemiddelde van de laatste 7 dagen met gegevens."
             else "Zet in het Logboek automatisch loggen aan om dit te meten."
         )
+    }
+
+    private fun addNetwork(card: ViewGroup) {
+        val days = store.days.take(30)
+        val off = networkUse(days, screenOn = false)
+        val on = networkUse(days, screenOn = true)
+        fun text(c: Comparison) = "wifi ${number(c.first, 0)} mA, mobiel ${number(c.second, 0)} mA"
+        card.addRow("Wifi of mobiel, scherm uit", off?.let { withConfidence(text(it), it.confidence) } ?: "Vanaf 2 uur van elk") {
+            activity.info(
+                "Wifi tegenover mobiel netwerk",
+                listOfNotNull(
+                    off?.let { "Scherm uit: ${text(it)}." }, on?.let { "Scherm aan: ${text(it)}." },
+                    "Uit je logboek van de laatste 30 dagen. Dit is een verband, geen bewijs: op mobiel netwerk ben je meestal " +
+                        "onderweg, met ander gebruik en soms een zwak signaal. Met het scherm uit is de vergelijking het zuiverst."
+                ).joinToString("\n\n")
+            )
+        }
     }
 
     private fun showDischarge(r: Reading) {
@@ -171,17 +209,15 @@ class BatteryPage(private val activity: MainActivity, private val root: ViewGrou
         }
 
         val design = Hub.reader.designMah
-        val points = store.sessions.mapNotNull { s ->
-            (measuredCapacity(s) ?: partialCapacity(s))?.let { s.start to it }
-        }.filter { design != null && it.second / design in 0.3..1.3 }
+        val points = design?.let { wearPoints(store.sessions, it) } ?: emptyList()
         val wear = design?.let { wear(points, it) }
         card.addRow("Slijtage", when {
-            wear == null -> "Na 2 maanden en 6 lange beurten\n(nu ${points.size})"
+            wear == null -> "Na 2 maanden en 6 beurten\n(nu ${points.size})"
             wear.percentPerMonth >= -0.05 -> "Geen meetbare daling"
             else -> "${number(-wear.percentPerMonth, 2)} % per maand"
         }) {
-            activity.info("Slijtage", "Een rechte lijn door alle gemeten capaciteiten, uit beurten van minstens 40 %. Elke " +
-                "meting wijkt tot ongeveer 3 % af, dus pas na enkele maanden is de trend betrouwbaar.")
+            activity.info("Slijtage", "Een rechte lijn door de capaciteit na elke laadbeurt, volgens de teller van het toestel. " +
+                "Geeft je toestel die niet, dan uit beurten van minstens 40 %. Pas na enkele maanden is de trend betrouwbaar.")
         }
         if (wear != null) {
             card.addRow("80 % van nieuw rond", wear.monthsTo80?.let {
@@ -214,6 +250,17 @@ class BatteryPage(private val activity: MainActivity, private val root: ViewGrou
                     "\n\nWeinig tijd? Laad dan in de snelste zone en trek de lader uit waar het vermogen zakt.")
         }
         card.addRow("Van 20 naar 80 %", time20to80(store.sessions)?.let { duration(it) } ?: "Na een beurt van 20 tot 80 %")
+        val screen = screenEffect(store.sessions)
+        card.addRow("Scherm tijdens het laden", screen?.let {
+            withConfidence("aan ${number(it.first, 1)} W, uit ${number(it.second, 1)} W", it.confidence)
+        } ?: "Na een beurt met beide") {
+            activity.info("Scherm tijdens het laden", (screen?.let {
+                val gain = (it.second / maxOf(it.first, 0.1) - 1) * 100
+                if (gain > 5) "Met het scherm uit laadt je toestel ${number(gain, 0)} % sneller.\n\n"
+                else "Het scherm maakt bij jou weinig verschil.\n\n"
+            } ?: "") + "Komt uit laadbeurten waarin het scherm minstens een minuut aan en een minuut uit was, onder 75 % en " +
+                "bij een vergelijkbaar batterijniveau. Dat gebeurt vanzelf met automatisch loggen.")
+        }
         val ranking = chargerRanking(store.sessions)
         card.addRow("Snelste lader in logboek", ranking.firstOrNull()?.let { (id, watts, _) ->
             "${store.chargerName(id)}\n${number(watts, 1)} W"

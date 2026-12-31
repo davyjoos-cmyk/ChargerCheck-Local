@@ -56,7 +56,7 @@ class LogPage(private val activity: MainActivity, root: ViewGroup) {
         val sessions = Hub.store.sessions
         val running = Hub.tracker.current
         // Alleen opnieuw opbouwen als er iets wijzigde; de lopende beurt ververst elke seconde.
-        val state = "${sessions.size}|${running?.start}|$selectedDate|$limit|${Hub.kills.size}|${month.timeInMillis}"
+        val state = "${sessions.size}|${running?.start}|$selectedDate|$limit|${Hub.kills.size}|${month.timeInMillis}|${Hub.store.revision}|${running?.chargerId}"
         if (state != shownState) {
             shownState = state
             showAutoLog()
@@ -74,7 +74,7 @@ class LogPage(private val activity: MainActivity, root: ViewGroup) {
         listTitle.text = if (date == null) "Laadbeurten" else "Laadbeurten op ${date % 100}/${date / 100 % 100}"
         if (running != null && date == null) list.addRow("Nu bezig", summary(running)) { details(running) }
         visible.take(limit).forEach { s ->
-            val name = if (s.chargerId != null) "\n${Hub.store.chargerName(s.chargerId)}" else ""
+            val name = Hub.chargerLabel(s)?.let { "\n$it" } ?: ""
             list.addRow(dateTime(s.start) + name, summary(s)) { details(s) }
         }
         if (visible.size > limit) {

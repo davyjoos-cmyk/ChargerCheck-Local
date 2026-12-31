@@ -3,6 +3,7 @@ package be.chargercheck.local
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.util.TypedValue
@@ -12,7 +13,19 @@ import android.view.ViewConfiguration
 import kotlin.math.abs
 
 /** Eén lijn; NaN in [ys] onderbreekt ze. */
-class ChartLine(val xs: DoubleArray, val ys: DoubleArray, val unit: String, val decimals: Int)
+class ChartLine(
+    val xs: DoubleArray, val ys: DoubleArray, val unit: String, val decimals: Int, val dashed: Boolean = false
+)
+
+/** Extra's op de grafiek. Met [shared] staan beide lijnen op de linkeras. */
+class ChartStyle(
+    val shared: Boolean = false,
+    val ticks: List<Double>? = null,
+    /** Horizontale grenzen: hoogte en kleur. */
+    val limits: List<Pair<Double, Int>> = emptyList(),
+    /** Verticale lijn, bv. op "nu". */
+    val marker: Double? = null
+)
 
 /**
  * Lijngrafiek met een lijn op de linkeras en optioneel een tweede op de rechteras.
@@ -26,6 +39,7 @@ class ChartView(context: Context) : View(context) {
     private var xLabels = listOf<String>()
     private var emptyText = ""
     private var xText: (Double) -> String = { "" }
+    private var style = ChartStyle()
 
     /** Alleen tekenen tot deze x-waarde, voor het afspelen. */
     var revealTo: Double? = null
@@ -43,6 +57,7 @@ class ChartView(context: Context) : View(context) {
     }
 
     private val path = Path()
+    private val dash = DashPathEffect(floatArrayOf(context.dp(6).toFloat(), context.dp(5).toFloat()), 0f)
     private val colors = intArrayOf(context.getColor(R.color.accent), context.getColor(R.color.second_line))
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         strokeWidth = context.dp(2).toFloat()
@@ -61,8 +76,9 @@ class ChartView(context: Context) : View(context) {
 
     fun show(
         first: ChartLine, second: ChartLine?, xMin: Double, xMax: Double,
-        xLabels: List<String>, emptyText: String, xText: (Double) -> String
+        xLabels: List<String>, emptyText: String, style: ChartStyle = ChartStyle(), xText: (Double) -> String
     ) {
+        this.style = style
         this.first = first
         this.second = second
         this.xMin = xMin
@@ -74,7 +90,11 @@ class ChartView(context: Context) : View(context) {
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), context.dp(190))
+        setMeasuredDimension(
+            MeasureSpec.getSize(widthMeasureSpec),
+            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec)
+            else context.dp(190)
+        )
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -100,7 +120,8 @@ class ChartView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val main = first
-        val values = main?.ys?.filter { !it.isNaN() } ?: emptyList()
+        val sharedValues = if (style.shared) second?.ys?.filter { !it.isNaN() } ?: emptyList() else emptyList()
+        val values = (main?.ys?.filter { !it.isNaN() } ?: emptyList()) + sharedValues
         if (main == null || values.size < 2) {
             label.color = labelColor
             label.textAlign = Paint.Align.CENTER
@@ -109,10 +130,10 @@ class ChartView(context: Context) : View(context) {
         }
         val top = label.textSize * 2.6f
         val bottom = height - label.textSize * 1.8f
-        val leftAxis = Axis(values, fromZero = true)
+        val leftAxis = Axis(values, fromZero = true, style.ticks)
         val extra = second?.takeIf { s -> s.ys.count { !it.isNaN() } >= 2 }
         // Temperatuur vanaf nul tekenen zou elk verschil platdrukken.
-        val rightAxis = extra?.let { s -> Axis(s.ys.filter { !it.isNaN() }, fromZero = s.unit != "°C") }
+        val rightAxis = extra?.takeIf { !style.shared }?.let { s -> Axis(s.ys.filter { !it.isNaN() }, fromZero = s.unit != "°C") }
 
         val left = leftAxis.width() + context.dp(8)
         val right = width - (rightAxis?.let { it.width() + context.dp(8) } ?: context.dp(2).toFloat())
@@ -122,7 +143,7 @@ class ChartView(context: Context) : View(context) {
             val y = leftAxis.y(tick, top, bottom)
             grid.alpha = if (abs(tick) < 1e-9) 255 else 110
             canvas.drawLine(left, y, right, y, grid)
-            label.color = if (extra != null) colors[0] else labelColor
+            label.color = if (rightAxis != null) colors[0] else labelColor
             label.textAlign = Paint.Align.RIGHT
             canvas.drawText(leftAxis.texts[i], left - context.dp(6), y + label.textSize * 0.35f, label)
         }
@@ -133,6 +154,21 @@ class ChartView(context: Context) : View(context) {
                 val y = axis.y(tick, top, bottom)
                 canvas.drawText(axis.texts[i], right + context.dp(6), y + label.textSize * 0.35f, label)
             }
+        }
+        for ((value, color) in style.limits) {
+            if (value < leftAxis.ticks.first() || value > leftAxis.ticks.last()) continue
+            line.style = Paint.Style.STROKE
+            line.color = context.getColor(color)
+            line.pathEffect = dash
+            path.reset()
+            path.moveTo(left, leftAxis.y(value, top, bottom))
+            path.lineTo(right, leftAxis.y(value, top, bottom))
+            canvas.drawPath(path, line)
+            line.pathEffect = null
+        }
+        style.marker?.let {
+            grid.alpha = 255
+            canvas.drawLine(x(it), top, x(it), bottom, grid)
         }
         label.color = labelColor
         xLabels.forEachIndexed { i, text ->
@@ -145,34 +181,52 @@ class ChartView(context: Context) : View(context) {
             canvas.drawText(text, position, height - label.textSize * 0.3f, label)
         }
 
-        if (extra != null) draw(canvas, extra, colors[1], ::x) { rightAxis!!.y(it, top, bottom) }
+        if (extra != null) draw(canvas, extra, colors[1], ::x) { (rightAxis ?: leftAxis).y(it, top, bottom) }
         draw(canvas, main, colors[0], ::x) { leftAxis.y(it, top, bottom) }
 
         touchX?.let { touch ->
             val wanted = xMin + (touch.coerceIn(left, right) - left) / (right - left) * (xMax - xMin)
-            val index = main.xs.indices.filter { !main.ys[it].isNaN() && main.xs[it] >= xMin }
-                .minByOrNull { abs(main.xs[it] - wanted) } ?: return
-            val px = x(main.xs[index])
-            grid.alpha = 255
-            canvas.drawLine(px, top, px, bottom, grid)
-            line.style = Paint.Style.FILL
-            line.color = colors[0]
-            canvas.drawCircle(px, leftAxis.y(main.ys[index], top, bottom), context.dp(4).toFloat(), line)
-
-            var text = "${xText(main.xs[index])}: ${number(main.ys[index], main.decimals)} ${main.unit}"
-            extra?.let { e ->
-                val near = e.xs.indices.filter { !e.ys[it].isNaN() }.minByOrNull { abs(e.xs[it] - main.xs[index]) }
-                if (near != null) text += "  ·  ${number(e.ys[near], e.decimals)} ${e.unit}"
+            fun nearest(data: ChartLine) = data.xs.indices.filter { !data.ys[it].isNaN() && data.xs[it] >= xMin }
+                .minByOrNull { abs(data.xs[it] - wanted) }
+            // Bij een prognose ligt de tweede lijn naast de eerste: toon dan de lijn onder de vinger.
+            val other = extra?.takeIf { style.shared }
+            val otherIndex = other?.let(::nearest)
+            val mainIndex = nearest(main)
+            if (other != null && otherIndex != null &&
+                (mainIndex == null || abs(other.xs[otherIndex] - wanted) < abs(main.xs[mainIndex] - wanted) - 1e-9)
+            ) {
+                drawTouch(canvas, other, otherIndex, colors[1], null, leftAxis, x(other.xs[otherIndex]), top, bottom)
+                return
             }
-            label.color = valueColor
-            label.textAlign = Paint.Align.CENTER
-            val half = label.measureText(text) / 2
-            canvas.drawText(text, px.coerceIn(half, maxOf(half, width - half)), label.textSize * 1.1f, label)
+            drawTouch(canvas, main, mainIndex ?: return, colors[0], extra, leftAxis, x(main.xs[mainIndex]), top, bottom)
         }
     }
 
-    private inner class Axis(values: List<Double>, fromZero: Boolean) {
-        val ticks: List<Double> = if (fromZero) {
+    private fun drawTouch(
+        canvas: Canvas, main: ChartLine, index: Int, color: Int, extra: ChartLine?, leftAxis: Axis,
+        px: Float, top: Float, bottom: Float
+    ) {
+        grid.alpha = 255
+        canvas.drawLine(px, top, px, bottom, grid)
+        line.style = Paint.Style.FILL
+        line.color = color
+        canvas.drawCircle(px, leftAxis.y(main.ys[index], top, bottom), context.dp(4).toFloat(), line)
+
+        var text = "${xText(main.xs[index])}: ${number(main.ys[index], main.decimals)} ${main.unit}"
+        extra?.let { e ->
+            val near = e.xs.indices.filter { !e.ys[it].isNaN() }.minByOrNull { abs(e.xs[it] - main.xs[index]) }
+            if (near != null) text += "  ·  ${number(e.ys[near], e.decimals)} ${e.unit}"
+        }
+        label.color = valueColor
+        label.textAlign = Paint.Align.CENTER
+        val half = label.measureText(text) / 2
+        canvas.drawText(text, px.coerceIn(half, maxOf(half, width - half)), label.textSize * 1.1f, label)
+    }
+
+    private inner class Axis(values: List<Double>, fromZero: Boolean, fixed: List<Double>? = null) {
+        val ticks: List<Double> = if (fixed != null) {
+            fixed
+        } else if (fromZero) {
             axisTicks(values.minOrNull()!!, values.maxOrNull()!!)
         } else {
             val low = Math.floor(values.minOrNull()!! / 5) * 5
@@ -201,6 +255,8 @@ class ChartView(context: Context) : View(context) {
         }
         line.style = Paint.Style.STROKE
         line.color = color
+        line.pathEffect = if (data.dashed) dash else null
         canvas.drawPath(path, line)
+        line.pathEffect = null
     }
 }

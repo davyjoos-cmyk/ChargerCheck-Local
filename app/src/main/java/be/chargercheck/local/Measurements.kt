@@ -30,7 +30,8 @@ data class Reading(
     val maxInputVolts: Double? = null,
     val systemTimeToFullMs: Long? = null,
     val systemTimeLeftMs: Long? = null,
-    val thermalStatus: Int? = null
+    val thermalStatus: Int? = null,
+    val screenOn: Boolean? = null
 ) {
     val plugged: Boolean get() = plug != 0
     val watts: Double? get() = if (volts != null && milliAmps != null) volts * milliAmps / 1000 else null
@@ -73,6 +74,18 @@ class Session(val start: Long, val startLevel: Int) {
 
     var series = Series()
 
+    // Vermogen met het scherm aan en uit, onder 75 % en zonder de opbouw van de eerste minuut.
+    val screenOn = ScreenPart()
+    val screenOff = ScreenPart()
+
+    /** Stand van de ladingsteller van het toestel, in mAh. */
+    var startCounter: Double? = null
+    var endCounter: Double? = null
+
+    /** Volle capaciteit volgens de teller op het einde van de beurt. */
+    val counterCapacity: Double?
+        get() = endCounter?.let { if (endLevel >= 20) it * 100 / endLevel else null }
+
     val averageWatts: Double get() = if (chargeMs > 0) wh * HOUR_MS / chargeMs else 0.0
     val idleMilliAmps: Double? get() = if (idleMs > 0) idleMaMs / idleMs else null
 
@@ -89,6 +102,17 @@ class Session(val start: Long, val startLevel: Int) {
 
     companion object {
         const val HOUR_MS = 3_600_000.0
+    }
+}
+
+class ScreenPart(var ms: Long = 0, var wattMs: Double = 0.0, var levelMs: Double = 0.0) {
+    val watts: Double get() = if (ms > 0) wattMs / ms else 0.0
+    val level: Double get() = if (ms > 0) levelMs / ms else 0.0
+
+    fun add(dt: Long, watt: Double, atLevel: Int) {
+        ms += dt
+        wattMs += watt * dt
+        levelMs += atLevel.toDouble() * dt
     }
 }
 
@@ -140,6 +164,8 @@ class SessionTracker {
             session.end = r.clock
             session.endLevel = r.level
             session.plug = r.plug
+            if (session.startCounter == null && session.end == session.start) session.startCounter = r.remainingMah
+            session.endCounter = r.remainingMah ?: session.endCounter
             r.watts?.let { session.series.add(r.clock - session.start, it, r.level, r.temperature) }
             r.maxInputAmps?.let { session.inputAmps = maxOf(session.inputAmps ?: it, it) }
             r.maxInputVolts?.let { session.inputVolts = maxOf(session.inputVolts ?: it, it) }
@@ -175,6 +201,13 @@ class SessionTracker {
             s.maxWattsLevel = b.level
         }
         detectThrottling(s, watts, dt, b)
+        if (s.chargeMs > 60_000 && b.level in 0..75 && a.screenOn == b.screenOn) {
+            when (b.screenOn) {
+                true -> s.screenOn.add(dt, watts, b.level)
+                false -> s.screenOff.add(dt, watts, b.level)
+                null -> Unit
+            }
+        }
         if (b.level in 0..100) {
             s.curveMs[b.level] += dt
             s.curveWattMs[b.level] += watts * dt
@@ -302,32 +335,76 @@ fun averageStats(all: List<Stats>): Stats {
     )
 }
 
-/** Meting van vaste duur, na een korte aanloop zodat lader en toestel kunnen onderhandelen. */
-class MeasureRun(private val durationMs: Long, private val needPlugged: Boolean) {
+/** Is het vermogen vlak? Kijkt naar de laatste 12 s: weinig spreiding en geen duidelijke stijging of daling. */
+fun isSteady(readings: List<Reading>): Boolean {
+    val now = readings.lastOrNull()?.at ?: return false
+    val window = readings.takeLastWhile { now - it.at <= 12_000 }
+    if (window.size < 3 || now - window.first().at < 8_000) return false
+    val watts = window.map { it.watts ?: return false }
+    val average = watts.average()
+    if (abs(average) < 0.5) return false
+    val spread = (watts.maxOrNull()!! - watts.minOrNull()!!) / abs(average)
+    val half = watts.size / 2
+    val drift = abs(watts.takeLast(half).average() - watts.take(half).average()) / abs(average)
+    return spread < 0.08 && drift < 0.03
+}
+
+/**
+ * Meting van vaste duur. Begint na een korte aanloop, of met [waitSteady] pas als het vermogen vlak is:
+ * snelladers bouwen het in tientallen seconden op. Met [needScreenOff] telt enkel de tijd met het scherm uit.
+ */
+class MeasureRun(
+    private val durationMs: Long,
+    private val needPlugged: Boolean,
+    private val waitSteady: Boolean = false,
+    private val needScreenOff: Boolean = false
+) {
     enum class State { RUNNING, DONE, FAILED }
+    enum class Stage { SCREEN, SETTLING, MEASURING }
 
     private val samples = ArrayList<Reading>()
-    private val stability = StabilityDetector()
-    private var startedAt: Long? = null
+    private val lead = ArrayList<Reading>()
+    private var stability = StabilityDetector()
+    private var measuringSince: Long? = null
     private var now = 0L
     var state = State.RUNNING
         private set
+    var stage = Stage.SETTLING
+        private set
 
-    val totalMs: Long get() = WARMUP_MS + durationMs
-    val elapsedMs: Long get() = startedAt?.let { now - it } ?: 0
+    val totalMs: Long get() = durationMs
+    val elapsedMs: Long get() = measuringSince?.let { now - it } ?: 0
 
     fun add(r: Reading) {
         if (state != State.RUNNING) return
-        val begin = startedAt ?: r.at.also { startedAt = it }
         now = r.at
         if (r.plugged != needPlugged || r.watts == null) {
             state = State.FAILED
             return
         }
-        if (now - begin < WARMUP_MS) return
+        if (needScreenOff && r.screenOn == true) {
+            // Scherm (weer) aan: opnieuw beginnen, want het vermogen verandert mee.
+            stage = Stage.SCREEN
+            lead.clear()
+            samples.clear()
+            stability = StabilityDetector()
+            measuringSince = null
+            return
+        }
+        val since = measuringSince
+        if (since == null) {
+            lead.add(r)
+            val waited = now - lead.first().at
+            val ready = if (waitSteady) (waited >= MIN_SETTLE_MS && isSteady(lead)) || waited >= MAX_SETTLE_MS
+            else waited >= WARMUP_MS
+            stage = Stage.SETTLING
+            if (!ready) return
+            measuringSince = now
+            stage = Stage.MEASURING
+        }
         samples.add(r)
         stability.add(r)
-        if (now - begin >= totalMs) state = State.DONE
+        if (elapsedMs >= durationMs) state = State.DONE
     }
 
     fun stats(): Stats {
@@ -351,6 +428,8 @@ class MeasureRun(private val durationMs: Long, private val needPlugged: Boolean)
 
     private companion object {
         const val WARMUP_MS = 5_000L
+        const val MIN_SETTLE_MS = 12_000L
+        const val MAX_SETTLE_MS = 90_000L
     }
 }
 

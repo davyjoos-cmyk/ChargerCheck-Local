@@ -121,36 +121,43 @@ fun resistanceEstimate(values: List<Double>): Estimate? {
 
 // ---- Laders herkennen ----
 
-data class Fingerprint(
-    val chargerId: String?, val plug: Int, val amps: Double?, val volts: Double?,
-    val watts: Double, val level: Int
+/** Wat bekend is van een lader: stekkertype, invoer (als het toestel die meldt) en watt per batterijpercentage. */
+class ChargerProfile(
+    val chargerId: String?, val plug: Int, val amps: Double?, val volts: Double?, val curve: Map<Int, Double>
 )
 
 data class Guess(val chargerId: String, val certain: Boolean)
 
-/** Zoekt de bekende lader die het best past bij stekkertype, invoer en vermogen. */
-fun guessCharger(now: Fingerprint, known: List<Fingerprint>): Guess? {
+fun Session.profile() = ChargerProfile(
+    chargerId, plug, inputAmps, inputVolts,
+    (0..100).filter { curveMs[it] >= 10_000 }.associateWith { curveAt(it)!! }
+)
+
+/** Gemiddeld verschil in vermogen op dezelfde plaatsen van de laadcurve; null zonder overlap. */
+fun curveGap(a: Map<Int, Double>, b: Map<Int, Double>): Double? {
+    val gaps = a.entries.mapNotNull { (level, watts) ->
+        val near = b.keys.minByOrNull { abs(it - level) }
+        if (near == null || abs(near - level) > 4) null else relativeGap(watts, b[near])
+    }
+    return if (gaps.isEmpty()) null else gaps.average()
+}
+
+/** Zoekt de bekende lader die het best past. Geeft niets terug als twee laders te veel op elkaar lijken. */
+fun guessCharger(now: ChargerProfile, known: List<ChargerProfile>): Guess? {
     val distances = known.filter { it.chargerId != null && it.plug == now.plug }
         .mapNotNull { k ->
-            val terms = listOfNotNull(
-                relativeGap(now.amps, k.amps),
-                relativeGap(now.volts, k.volts),
-                // Vermogens zijn alleen vergelijkbaar bij een vergelijkbaar batterijniveau.
-                if (abs(now.level - k.level) <= 20 && now.level < 80 && k.level < 80) {
-                    relativeGap(now.watts, k.watts)
-                } else {
-                    null
-                }
-            )
-            if (terms.isEmpty()) null else k.chargerId!! to terms.average()
+            val power = curveGap(now.curve, k.curve) ?: return@mapNotNull null
+            val terms = listOfNotNull(power, relativeGap(now.amps, k.amps), relativeGap(now.volts, k.volts))
+            k.chargerId!! to terms.average()
         }
-        .groupBy({ it.first }, { it.second }).mapValues { it.value.minOrNull()!! }
+        .groupBy({ it.first }, { it.second })
+        .mapValues { (_, all) -> all.sorted().take(3).average() }
         .entries.sortedBy { it.value }
     val best = distances.firstOrNull() ?: return null
-    if (best.value > 0.15) return null
+    if (best.value > 0.18) return null
     val margin = distances.getOrNull(1)?.let { it.value - best.value }
-    if (margin != null && margin < 0.03) return null // twee laders lijken te veel op elkaar
-    return Guess(best.key, margin != null && margin >= 0.1)
+    if (margin != null && margin < 0.05) return null
+    return Guess(best.key, margin != null && margin >= 0.15)
 }
 
 private fun relativeGap(a: Double?, b: Double?): Double? =
@@ -290,23 +297,40 @@ class Day(val date: Int) {
     var nightMah = 0.0
     var nightMs = 0L
     var hotMs = 0L
+
+    // Verbruik per soort netwerk, scherm uit en aan: zie [netIndex].
+    val netMah = DoubleArray(4)
+    val netMs = LongArray(4)
+}
+
+enum class Network { UNKNOWN, NONE, WIFI, MOBILE }
+
+/** Plaats in de netwerktellers van een dag, of null als dit netwerk niet meetelt. */
+fun netIndex(network: Network, screenOn: Boolean): Int? = when (network) {
+    Network.WIFI -> if (screenOn) 1 else 0
+    Network.MOBILE -> if (screenOn) 3 else 2
+    else -> null
 }
 
 /**
  * Verdeelt het verbruik over scherm aan, scherm uit en nacht (0 tot 6 uur). Kijkt alleen naar
- * de ladingsteller bij elke wissel van scherm of lader, dus er hoeft niets gepold te worden.
+ * de ladingsteller bij elke wissel van scherm, netwerk of lader, dus er hoeft niets gepold te worden.
  */
 class UsageMeter(
     private val dayOf: (Int) -> Day,
     private val onUse: (screenOn: Boolean, ms: Long) -> Unit = { _, _ -> }
 ) {
-    private class Mark(val clock: Long, val mah: Double, val screenOn: Boolean, val plugged: Boolean)
+    private class Mark(
+        val clock: Long, val mah: Double, val screenOn: Boolean, val plugged: Boolean, val network: Network
+    )
 
     private var last: Mark? = null
 
-    fun mark(clock: Long, mah: Double?, screenOn: Boolean, plugged: Boolean) {
+    fun mark(
+        clock: Long, mah: Double?, screenOn: Boolean, plugged: Boolean, network: Network = Network.UNKNOWN
+    ) {
         val previous = last
-        last = mah?.let { Mark(clock, it, screenOn, plugged) }
+        last = mah?.let { Mark(clock, it, screenOn, plugged, network) }
         if (previous == null || mah == null || previous.plugged) return
         val ms = clock - previous.clock
         val used = previous.mah - mah
@@ -314,6 +338,10 @@ class UsageMeter(
 
         onUse(previous.screenOn, ms)
         val day = dayOf(dateOf(clock))
+        netIndex(previous.network, previous.screenOn)?.let {
+            day.netMah[it] += used
+            day.netMs[it] += ms
+        }
         if (previous.screenOn) {
             day.onMah += used
             day.onMs += ms
