@@ -101,7 +101,7 @@ private fun ViewGroup.block(top: Int) = LinearLayout.LayoutParams(
 
 /** Rij keuzeknoppen; [onSelect] krijgt de gekozen plaats. */
 fun ViewGroup.addChips(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    val row = LinearLayout(context)
+    val row = LinearLayout(context).apply { isBaselineAligned = false }
     val chips = options.map { TextView(context).apply { text = it } }
     fun mark(index: Int) = chips.forEachIndexed { i, chip ->
         chip.isSelected = i == index
