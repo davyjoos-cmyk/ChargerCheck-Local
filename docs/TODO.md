@@ -2,6 +2,22 @@
 
 De nummers verwijzen naar de voorstellen uit de chat. Status: open, tenzij afgevinkt.
 
+## Fouten en verbeteringen (open)
+
+- [ ] **Logboek ververst niet na het kiezen van een lader.**
+  De wijziging wordt bewaard, maar `LogPage.update()` bouwt de lijst enkel opnieuw op als aantal, dag of maand
+  wijzigt. Lijst vernieuwen na een wijziging in `SessionDialog`, en controleren in de emulator.
+- [ ] **Laderherkenning verbeteren.**
+  - Vergelijkt nu het gemiddelde vermogen van een hele beurt met dat van de eerste minuut van een nieuwe beurt.
+    Beter: het vermogen bij hetzelfde batterijpercentage, uit de laadcurve.
+  - Geen poging vanaf 80 %.
+  - In de lijst tonen of de lader gekozen of vermoed is, en eerdere beurten zonder lader achteraf herkennen.
+- [ ] **Nakijken: geladen mAh lijkt te laag bij snelladen (13T Pro).**
+  Logboek van 31/12/2026: 10 naar 72 % = 1958 mAh (32 mAh per %), 46 naar 59 % = 430 mAh (33 mAh per %),
+  50 naar 80 % = 1080 mAh (36 mAh per %). Bij 5000 mAh hoort ongeveer 50 mAh per %.
+  80 naar 100 % in 7 u 48 = 1305 mAh (65 mAh per %) is net te hoog.
+  Vergelijken met de ladingsteller; tot dan zijn capaciteit, slijtage en gezondheidsscore niet betrouwbaar.
+
 ## Live grafieken (open)
 
 Eén grafiekkaart op Live waarin je van grafiek wisselt, niet alles onder elkaar.
