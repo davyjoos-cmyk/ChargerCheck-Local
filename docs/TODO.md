@@ -21,6 +21,10 @@ De nummers verwijzen naar de voorstellen uit de chat. Status: open, tenzij afgev
 - [ ] **Lader meten: wachten tot het vermogen stabiel is.**
   Op de 13T Pro duurt het 40 tot 45 s voor het vermogen vlak loopt; de meting begint nu al na 5 s en valt te
   laag uit. Starten zodra het vermogen 10 s vlak is, met een maximum van 90 s.
+- [ ] **Lader meten met het scherm uit.**
+  Vermoeden van de gebruiker (13T Pro): laadt veel sneller met het scherm uit. Dimmen volstaat dan niet.
+  Meting via de logservice laten lopen, scherm laten uitzetten, geluid of trilling als ze klaar is.
+  Bij elke meting en in de laadcurve bewaren of het scherm aan of uit was, en het verschil tonen.
 - [ ] **Laderherkenning zonder invoergegevens.**
   De 13T Pro geeft geen maximale invoer door, dus enkel stekkertype en vermogen blijven over. Pas vergelijken als
   het vermogen stabiel is, niet na 60 s vanaf het aansluiten.
