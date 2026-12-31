@@ -55,15 +55,23 @@ class MainActivity : Activity() {
     // Elke seconde uitlezen, alleen zolang de app zichtbaar is.
     override fun onStart() {
         super.onStart()
+        Hub.listener = null
         if (Hub.autoLog) LogService.apply(this)
         handler.post(ticker)
     }
 
     override fun onStop() {
         handler.removeCallbacks(ticker)
-        test.stop(null)
+        // Een meting met het scherm uit loopt door; de service levert dan de metingen.
+        if (test.runsInBackground) Hub.listener = test::update else test.stop(null)
         Hub.flush()
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        Hub.listener = null
+        test.stop(null)
+        super.onDestroy()
     }
 
     fun refresh() {

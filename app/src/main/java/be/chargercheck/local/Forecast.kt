@@ -6,7 +6,8 @@ import java.util.Calendar
 
 /** De lopende ontlading. [exact]: het loskoppelen zelf is gezien, niet pas een later moment. */
 data class Discharge(
-    val start: Long, val startLevel: Int, val exact: Boolean, val onMs: Long = 0, val offMs: Long = 0
+    val start: Long, val startLevel: Int, val exact: Boolean, val onMs: Long = 0, val offMs: Long = 0,
+    val startMah: Double? = null
 ) {
     fun percentPerHour(now: Long, level: Int): Double? {
         val hours = (now - start) / Session.HOUR_MS
@@ -16,10 +17,12 @@ data class Discharge(
 }
 
 /** Volgende toestand van de ontlading na een meting; null zolang er een lader aanhangt. */
-fun nextDischarge(current: Discharge?, plugged: Boolean, wasPlugged: Boolean, now: Long, level: Int): Discharge? = when {
+fun nextDischarge(
+    current: Discharge?, plugged: Boolean, wasPlugged: Boolean, now: Long, level: Int, mah: Double? = null
+): Discharge? = when {
     plugged || level < 0 -> null
     // Gestegen niveau: er is intussen ongezien geladen.
-    current == null || level > current.startLevel -> Discharge(now, level, wasPlugged)
+    current == null || level > current.startLevel -> Discharge(now, level, wasPlugged, startMah = mah)
     else -> current
 }
 
@@ -152,3 +155,117 @@ fun nightComparison(days: List<Day>): Pair<Double, Double>? {
     val before = nights.drop(1).take(14).sorted()
     return nights[0] to before[before.size / 2]
 }
+
+// ---- Ontladingen ----
+
+/** Een afgeronde ontlading, van loskoppelen tot aansluiten. */
+class DischargeRecord(
+    val start: Long, val end: Long, val startLevel: Int, val endLevel: Int,
+    val mah: Double?, val onMs: Long, val offMs: Long
+) {
+    val used: Int get() = startLevel - endLevel
+
+    /** Capaciteit volgens de ladingsteller, uit een ontlading van minstens 40 %. */
+    val capacity: Double? get() = if (used >= 40 && mah != null && mah > 0) mah * 100 / used else null
+}
+
+/** Sluit de ontlading af; te korte ontladingen zeggen niets. */
+fun finishDischarge(d: Discharge, now: Long, level: Int, mah: Double?): DischargeRecord? {
+    if (!d.exact || d.startLevel - level < 5) return null
+    val used = if (d.startMah != null && mah != null) (d.startMah - mah).takeIf { it > 0 } else null
+    return DischargeRecord(d.start, now, d.startLevel, level, used, d.onMs, d.offMs)
+}
+
+/** Het percentage zakt in één keer 3 punten of meer: de batterij houdt haar spanning niet. */
+fun isJump(from: Int, to: Int, ms: Long): Boolean = from in 1..100 && to >= 0 && from - to >= 3 && ms < 180_000
+
+// ---- Conclusies ----
+
+data class Comparison(val first: Double, val second: Double, val confidence: Confidence)
+
+/** Laadvermogen met het scherm aan en uit binnen één beurt, bij een vergelijkbaar batterijniveau. */
+fun screenEffect(s: Session): Pair<Double, Double>? {
+    if (s.screenOn.ms < 60_000 || s.screenOff.ms < 60_000) return null
+    if (kotlin.math.abs(s.screenOn.level - s.screenOff.level) > 15) return null
+    return s.screenOn.watts to s.screenOff.watts
+}
+
+fun screenEffect(sessions: List<Session>): Comparison? {
+    val pairs = sessions.mapNotNull(::screenEffect).take(20)
+    if (pairs.isEmpty()) return null
+    val confidence = when {
+        pairs.size >= 6 -> Confidence.HIGH
+        pairs.size >= 3 -> Confidence.MEDIUM
+        else -> Confidence.LOW
+    }
+    return Comparison(pairs.map { it.first }.average(), pairs.map { it.second }.average(), confidence)
+}
+
+/** Verbruik in mA op wifi en op mobiel netwerk, minstens 2 uur van elk. */
+fun networkUse(days: List<Day>, screenOn: Boolean): Comparison? {
+    fun rate(network: Network): Pair<Double, Double>? {
+        val i = netIndex(network, screenOn)!!
+        val hours = days.sumOf { it.netMs[i] } / Session.HOUR_MS
+        return if (hours < 2) null else days.sumOf { it.netMah[i] } / hours to hours
+    }
+    val wifi = rate(Network.WIFI) ?: return null
+    val mobile = rate(Network.MOBILE) ?: return null
+    val least = minOf(wifi.second, mobile.second)
+    return Comparison(
+        wifi.first, mobile.first,
+        if (least >= 40) Confidence.HIGH else if (least >= 12) Confidence.MEDIUM else Confidence.LOW
+    )
+}
+
+/** Punten voor de slijtagelijn, uit één soort bron: bronnen mengen geeft sprongen die geen slijtage zijn. */
+fun wearPoints(sessions: List<Session>, designMah: Int): List<Pair<Long, Double>> {
+    fun points(source: (Session) -> Double?) = sessions
+        .mapNotNull { s -> source(s)?.let { s.start to it } }.filter { it.second / designMah in 0.3..1.3 }
+    val counter = points { it.counterCapacity }
+    return if (counter.size >= 6) counter else points { measuredCapacity(it) ?: partialCapacity(it) }
+}
+
+class Advice(val title: String, val text: String)
+
+/** [percentPerHour] is het gemiddelde verbruik met de huidige batterij. */
+fun replacementAdvice(
+    capacityPercent: Double, confidence: Confidence, cycles: Int?, percentPerHour: Double?, jumps: Int
+): Advice {
+    val title = when {
+        jumps >= 2 -> "Vervangen aangeraden"
+        capacityPercent < 70 -> "Vervangen aangeraden"
+        capacityPercent < 80 -> "Vervangen loont"
+        capacityPercent < 87 -> "Nog niet nodig, hou in de gaten"
+        else -> "Niet nodig"
+    }
+    val lines = ArrayList<String>()
+    lines.add("Je batterij houdt nog ongeveer ${capacityPercent.toInt()} % van haar oorspronkelijke lading vast.")
+    if (cycles != null) lines.add("Het toestel telt $cycles laadcycli.")
+    if (jumps > 0) lines.add("Het percentage maakte de laatste 30 dagen $jumps keer een plotse sprong. Dat wijst op slijtage.")
+    if (percentPerHour != null && percentPerHour > 0.2) {
+        val now = 100 / percentPerHour
+        val fresh = now * 100 / capacityPercent
+        if (fresh - now >= 0.5) {
+            lines.add(
+                "Van vol tot leeg haal je nu ongeveer ${now.toInt()} uur. Met een nieuwe batterij wordt dat ongeveer " +
+                    "${fresh.toInt()} uur, bij hetzelfde gebruik."
+            )
+        }
+    }
+    if (confidence == Confidence.LOW) {
+        lines.add("De capaciteit is nog onzeker. Laad een keer van onder 25 % tot vol voor je beslist.")
+    }
+    return Advice(title, lines.joinToString("\n\n"))
+}
+
+/** Verwacht verloop van het batterijniveau: minuten vanaf nu en percentage, tot vol of leeg. */
+fun Predictor.path(level: Int, wattsNow: Double): List<Pair<Double, Double>> =
+    listOf(0.0 to level.toDouble()) + (level + 1..100).mapNotNull { target ->
+        timeTo(level, target, wattsNow)?.let { it / 60_000.0 to target.toDouble() }
+    }
+
+/** Gemiddeld vermogen per batterijpercentage over meerdere beurten. */
+fun averageCurve(sessions: List<Session>): Map<Int, Double> = (0..100).mapNotNull { level ->
+    val ms = sessions.sumOf { it.curveMs[level] }
+    if (ms < 10_000) null else level to sessions.sumOf { it.curveWattMs[level] } / ms
+}.toMap()

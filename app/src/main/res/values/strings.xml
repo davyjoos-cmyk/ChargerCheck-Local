@@ -59,6 +59,8 @@
     <string name="sign_normal">Normaal</string>
     <string name="sign_inverted">Omgekeerd</string>
 
+    <string name="fullscreen">Volledig scherm</string>
+    <string name="close">Sluiten</string>
     <string name="check_update">Zoek update</string>
     <string name="tab_live">Live</string>
     <string name="tab_test">Testen</string>

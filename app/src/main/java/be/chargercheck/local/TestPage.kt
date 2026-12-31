@@ -6,6 +6,8 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -29,7 +31,9 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
         val gate: Gate = Gate.AUTO,
         val prompt: String = "",
         val onStart: () -> Unit = {},
-        val onEnd: () -> Unit = {}
+        val onEnd: () -> Unit = {},
+        val waitSteady: Boolean = false,
+        val screenOff: Boolean = false
     )
 
     private class Job(val phases: List<Phase>, val onDone: (List<Stats>) -> Unit) {
@@ -49,6 +53,7 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
     private var charger: Charger? = store.charger(Hub.prefs.getString("testCharger", null))
     private var port = Hub.prefs.getString("testPort", "") ?: ""
     private var cable = Hub.prefs.getString("cable", "") ?: ""
+    private var screenOff = Hub.prefs.getBoolean("testScreenOff", true)
     private var triple = Hub.prefs.getBoolean("triple", false)
 
     // ---- Schermdelen ----
@@ -79,7 +84,8 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
 
         form.addText("Lader en kabel meten", 18f, R.color.text_primary, side = 4, top = 8)
         form.addText(
-            "30 seconden met gedimd scherm. Meet bij een vergelijkbaar batterijniveau, liefst onder 60 %.",
+            "Wacht tot het vermogen stabiel is en meet dan 30 seconden. Met het scherm uit is de meting het nauwkeurigst: " +
+                "veel toestellen laden trager zolang het scherm aan is. Meet liefst onder 60 %.",
             side = 4, top = 4
         )
         setup = form.addCard()
@@ -145,6 +151,10 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
                 saveSetup()
             }
         }
+        setup.addRow("Scherm tijdens meten", if (screenOff) "Uit" else "Gedimd") {
+            screenOff = !screenOff
+            saveSetup()
+        }
         setup.addRow("Drie keer meten", if (triple) "Aan" else "Uit") {
             triple = !triple
             saveSetup()
@@ -154,7 +164,8 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
 
     private fun saveSetup() {
         Hub.prefs.edit().putString("testCharger", charger?.id).putString("testPort", port)
-            .putString("cable", cable).putBoolean("triple", triple).apply()
+            .putString("cable", cable).putBoolean("triple", triple)
+            .putBoolean("testScreenOff", screenOff).apply()
         showSetup()
     }
 
@@ -215,7 +226,8 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
         return (1..count).map {
             Phase(
                 if (count > 1) "$label, meting $it van $count" else label, 30_000, plugged = true,
-                gate = if (it == 1) gate else Gate.AUTO, prompt = prompt
+                gate = if (it == 1) gate else Gate.AUTO, prompt = prompt,
+                waitSteady = true, screenOff = screenOff
             )
         }
     }
@@ -225,11 +237,9 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
         val c = charger!!
         start(repeats(c.name)) { stats ->
             // Wie een lader meet, zegt meteen welke lader eraan hangt: daar leert de herkenning van.
-            Hub.tracker.current?.let {
-                it.chargerId = c.id
-                it.chargerConfirmed = true
-            }
-            showTest(save(c, port, cable, stats))
+            val test = save(c, port, cable, stats)
+            Hub.tracker.current?.let { Hub.confirmCharger(it, c.id) }
+            showTest(test)
         }
     }
 
@@ -271,7 +281,7 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
         val r = Hub.history.last()
         val test = ChargerTest(
             System.currentTimeMillis(), c.id, port, cable, averageStats(stats), stats.size,
-            r.plug, r.maxInputAmps, r.maxInputVolts
+            r.plug, r.maxInputAmps, r.maxInputVolts, screenOff
         )
         store.addTest(test)
         showResults()
@@ -330,7 +340,7 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
                 val details = describe(t)
                 results.addRow(
                     store.chargerName(t.chargerId) + if (details.isEmpty()) "" else "\n$details",
-                    "${number(t.stats.watts, 1)} W\nbij ${t.stats.level} %"
+                    "${number(t.stats.watts, 1)} W\nbij ${t.stats.level} %, scherm ${if (t.screenOff) "uit" else "aan"}"
                 ) { showTest(t) }
                 val bar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal)
                 bar.max = 1000
@@ -352,6 +362,7 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
             if (t.runs > 1) "Verschil tussen ${t.runs} metingen: ${number(s.spreadPercent, 0)} %"
             else "Schommeling: ${number(s.spreadPercent, 0)} %",
             "Korte onderbrekingen: ${s.dips}".takeIf { s.dips > 0 },
+            "Scherm: ${if (t.screenOff) "uit" else "aan, gedimd"}",
             "Batterij: ${s.level} %" + (s.temperature?.let { ", ${number(it, 1)} °C" } ?: ""),
             rated?.let {
                 "\n${number(s.watts * 100 / it, 0)} % van de opgegeven ${number(it, 0)} W. Dit is wat de batterij " +
@@ -686,9 +697,30 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
     private fun start(phases: List<Phase>, onDone: (List<Stats>) -> Unit) {
         val newJob = Job(phases, onDone)
         job = newJob
-        activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (runsInBackground) {
+            Hub.measuring = true
+            LogService.apply(activity)
+        } else {
+            activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
         showBusy(true)
         prepare(newJob)
+    }
+
+    val runsInBackground: Boolean get() = job?.phases?.any { it.screenOff } == true
+
+    /** Twee piepjes en een trilling: het scherm staat uit, dus kijken kan niet. */
+    private fun signal() {
+        val tone = try {
+            ToneGenerator(AudioManager.STREAM_MUSIC, 90)
+        } catch (e: RuntimeException) {
+            null
+        }
+        tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 400)
+        statusText.postDelayed({ tone?.release() }, 1_000)
+        @Suppress("DEPRECATION")
+        (activity.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator)
+            .vibrate(VibrationEffect.createOneShot(500, VibrationEffect.DEFAULT_AMPLITUDE))
     }
 
     /** Begint de volgende fase, of wacht op de knop of op een andere kabel. */
@@ -716,7 +748,7 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
             activity.info(null, if (phase.plugged) "Sluit eerst de lader aan." else "Trek eerst de lader uit.")
             return
         }
-        val run = MeasureRun(phase.durationMs, phase.plugged)
+        val run = MeasureRun(phase.durationMs, phase.plugged, phase.waitSteady, phase.screenOff)
         j.run = run
         phase.onStart()
         dim(phase.dim)
@@ -740,7 +772,18 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
         run.add(r)
         when (run.state) {
             MeasureRun.State.RUNNING -> {
+                progress.isIndeterminate = run.stage == MeasureRun.Stage.SETTLING && j.phase.waitSteady
                 progress.progress = run.elapsedMs.toInt()
+                if (run.stage == MeasureRun.Stage.SCREEN) {
+                    statusText.text = "${j.phase.label}\n${signed(r.watts, 1)} W met het scherm aan\n\n" +
+                        "Zet nu het scherm uit met de aan/uit-knop. Je hoort een signaal en voelt een trilling als de " +
+                        "meting klaar is, meestal na 1 à 2 minuten."
+                    return
+                }
+                if (run.stage == MeasureRun.Stage.SETTLING && j.phase.waitSteady) {
+                    statusText.text = "${j.phase.label}\n${signed(r.watts, 1)} W\nWachten tot het vermogen stabiel is…"
+                    return
+                }
                 val left = (run.totalMs - run.elapsedMs + 999) / 1000
                 val time = if (left >= 90) "${left / 60} min ${left % 60} s" else "$left s"
                 val temperature = r.temperature?.let { ", ${number(it, 1)} °C" } ?: ""
@@ -750,7 +793,12 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
                 j.phase.onEnd()
                 j.run = null
                 j.stats.add(run.stats())
-                if (j.stats.size < j.phases.size) return prepare(j)
+                val screenWasOff = runsInBackground
+                if (j.stats.size < j.phases.size) {
+                    if (screenWasOff && j.phase.gate != Gate.AUTO) signal()
+                    return prepare(j)
+                }
+                if (screenWasOff) signal()
                 job = null
                 finishBusy()
                 j.onDone(j.stats)
@@ -772,13 +820,18 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
             return
         }
         val j = job ?: return
+        if (runsInBackground && isScreenOff()) signal()
         if (j.run != null) j.phase.onEnd()
         job = null
         finishBusy()
         if (reason != null) activity.info(null, reason)
     }
 
+    private fun isScreenOff() = Hub.history.lastOrNull()?.screenOn == false
+
     private fun finishBusy() {
+        if (Hub.measuring) LogService.measuringDone(activity)
+        progress.isIndeterminate = false
         dim(false)
         activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         showBusy(false)

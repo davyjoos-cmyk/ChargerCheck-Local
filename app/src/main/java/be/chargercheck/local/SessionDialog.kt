@@ -18,9 +18,7 @@ class SessionDialog(private val activity: MainActivity, private val s: Session, 
         val chargerRow = content.addRow("Lader", chargerText())
         (chargerRow.parent as android.view.View).setOnClickListener {
             activity.pickCharger {
-                s.chargerId = it.id
-                s.chargerConfirmed = true
-                if (!running) Hub.store.saveSession(s)
+                Hub.confirmCharger(s, it.id)
                 chargerRow.text = chargerText()
             }
         }
@@ -63,6 +61,8 @@ class SessionDialog(private val activity: MainActivity, private val s: Session, 
         "Gemiddeld: ${number(s.averageWatts, 1)} W",
         "Snelste moment: ${number(s.maxWatts, 1)} W" +
             if (s.maxWattsLevel >= 0) " bij ${s.maxWattsLevel} %, om ${clockTime(s.maxWattsAt)}" else "",
+        screenEffect(s)?.let { (on, off) -> "Scherm aan: ${number(on, 1)} W, scherm uit: ${number(off, 1)} W" },
+        counterText(),
         s.maxTemperature?.let { "Hoogste temperatuur: ${number(it, 1)} °C" },
         s.throttledAtLevel?.let { "Vermoedelijk afgeremd door warmte vanaf $it %" },
         s.idleMilliAmps?.let { "Ruststroom na vol: ${signed(it, 0)} mA" },
@@ -74,10 +74,14 @@ class SessionDialog(private val activity: MainActivity, private val s: Session, 
         }
     ).joinToString("\n")
 
+    private fun counterText(): String? {
+        val gained = (s.endCounter ?: return null) - (s.startCounter ?: return null)
+        return if (gained > 0) "Teller van het toestel: +${number(gained, 0)} mAh" else null
+    }
+
     private fun chargerText() = when {
         s.chargerId == null -> "Kiezen"
-        s.chargerConfirmed -> Hub.store.chargerName(s.chargerId)
-        else -> "Vermoedelijk ${Hub.store.chargerName(s.chargerId)}"
+        else -> Hub.chargerLabel(s)!!
     }
 
     private inner class Replay(private val chart: ChartView, private val series: Series) : Runnable {
