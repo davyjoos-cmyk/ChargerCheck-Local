@@ -127,12 +127,27 @@ Eén grafiekkaart op Live waarin je van grafiek wisselt, niet alles onder elkaar
 
 Alles hierboven zit in versie 1.2.
 
-## Showmodus met gamebeelden
+## Unreal-stijl op alle schermen
 
-Aparte modus op volledig scherm; de gewone Live-pagina blijft zoals ze is. Live getekend op de
-grafische chip, zonder extra rechten. Automatisch uit tijdens "Lader meten" en andere tests, want
-de beelden verbruiken zelf stroom en geven warmte. Keuze tussen 30, 60 en 120 beelden per seconde.
-Voorstel: eerst 173, 174, 175 en 177 samen als één scène, daarna 176 als tweede scène.
+Vervangt de aparte showmodus. Eigen shaders op de grafische chip, niet de echte Unreal Engine
+(te groot, te traag, app zou herbouwd moeten worden). Geen extra rechten.
+
+Afspraken:
+- Schakelaar "Stijl: Gewoon / Unreal"; Gewoon blijft zoals nu.
+- Cijfers en lijsten blijven scherp en vlak, alleen de omgeving wordt 3D.
+- Beelden vallen stil tijdens "Lader meten" en andere tests.
+- Periodes in Unreal-stijl apart markeren in het logboek, want de beelden verbruiken stroom.
+- Keuze tussen 30, 60 en 120 beelden per seconde; vanzelf minder als er niets beweegt.
+
+Volgorde (na stap 1 een APK om stijl en verbruik op de 13T Pro te beoordelen):
+
+- [ ] 181 Stap 1, basisstijl overal: ruimte met mist en lichtstralen, glas en metaal, gloeiende randen, camera die van tab naar tab beweegt (met 180)
+- [ ] 182 Stap 2, Live: 3D-batterij als middelpunt, cijfers als zwevend display (met 173 tot 179)
+- [ ] 183 Stap 3, Batterij: opengewerkte batterij met slijtage en warmte in de lagen
+- [ ] 184 Stap 3, Testen: testbank waarop lader en kabel oplichten
+- [ ] 185 Stap 4, Logboek: laadbeurten als lichtgevende 3D-staven op een tijdlijn, gewone lijst eronder
+
+Onderdelen:
 
 - [ ] 173 3D-batterij van glas en metaal, draaibaar met de vinger, vloeistof op het echte percentage
 - [ ] 174 Vloeistof die golft en meeklotst bij kantelen
