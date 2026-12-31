@@ -3,6 +3,7 @@ package be.chargercheck.local
 import android.app.AlertDialog
 import android.content.Context
 import android.text.InputType
+import android.view.WindowManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -47,19 +48,36 @@ fun Context.editCharger(existing: Charger?, onDone: (Charger) -> Unit) {
     val ports = input("Poorten, met komma's (bv. C1, C2, A)", existing?.ports?.joinToString(", "))
     val capacity = input("Capaciteit in mAh (alleen powerbank)", existing?.powerbankMah?.toString(), InputType.TYPE_CLASS_NUMBER)
 
-    val dialog = AlertDialog.Builder(this)
+    val builder = AlertDialog.Builder(this)
         .setTitle(if (existing == null) "Nieuwe lader" else "Lader bewerken")
         .setView(ScrollView(this).apply { addView(form) })
-        .setPositiveButton("Opslaan") { _, _ ->
+        .setPositiveButton("Opslaan", null)
+        .setNegativeButton("Annuleren", null)
+    val dialog = builder.create()
+    // Naast het venster tikken mag het ingevulde niet wissen.
+    dialog.setCanceledOnTouchOutside(false)
+    if (existing == null) dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+    dialog.setOnShowListener {
+        // Eigen klikactie, zodat het venster openblijft zolang de naam ontbreekt.
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val newName = name.text.toString().trim()
+            val taken = Hub.store.chargers.any { it !== existing && it.name.equals(newName, ignoreCase = true) }
+            if (newName.isEmpty() || taken) {
+                name.error = if (taken) "Deze naam bestaat al" else "Vul een naam in"
+                name.requestFocus()
+                return@setOnClickListener
+            }
             val charger = existing ?: Charger("l${System.currentTimeMillis()}", "").also { Hub.store.chargers.add(it) }
-            charger.name = name.text.toString().trim().ifEmpty { "Lader ${Hub.store.chargers.size}" }
+            charger.name = newName
             charger.category = category
             charger.watts = watts.text.toString().toDoubleOrNull()?.takeIf { it > 0 }
             charger.ports = ports.text.toString().split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             charger.powerbankMah = capacity.text.toString().toIntOrNull()?.takeIf { it > 0 }
             Hub.store.saveChargers()
+            dialog.dismiss()
             onDone(charger)
         }
-        .setNegativeButton("Annuleren", null)
+    }
     dialog.show()
+    if (existing == null) name.requestFocus()
 }

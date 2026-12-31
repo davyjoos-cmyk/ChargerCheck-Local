@@ -26,9 +26,9 @@ class Charger(
 /** Een bewaarde meting van een lader, poort en kabel. */
 class ChargerTest(
     val time: Long,
-    val chargerId: String,
-    val port: String,
-    val cable: String,
+    var chargerId: String,
+    var port: String,
+    var cable: String,
     val stats: Stats,
     val runs: Int = 1,
     val plug: Int = 0,
@@ -103,7 +103,7 @@ class Store(context: Context) {
         saveExperiments()
     }
 
-    private fun saveTests() = write("tests.json", tests.map(::toJson))
+    fun saveTests() = write("tests.json", tests.map(::toJson))
     private fun saveExperiments() = write("experiments.json", experiments.map(::toJson))
 
     // ---- Dagen ----
