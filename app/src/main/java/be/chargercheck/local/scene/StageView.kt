@@ -108,7 +108,7 @@ class StageView(context: Context, private val heightDp: Int) : View(context) {
             val small = sp(13f)
             val x = if (middle) width / 2f else if (left) side else width - side
             val y = when {
-                middle -> height / 2f + height * 0.30f
+                middle -> height / 2f + height * 0.235f
                 top -> context.dp(6) + big
                 else -> height - context.dp(12) - small * 1.4f
             }

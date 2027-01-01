@@ -81,7 +81,7 @@ def day(): time.sleep(2); d=json.loads(sh(f'run-as {P} cat files/days.json'))[0]
 sh(f"pm grant {P} android.permission.POST_NOTIFICATIONS")
 sh('settings put secure immersive_mode_confirmations confirmed')
 time.sleep(4); bat(ac=1,status=2,temp=380); time.sleep(5); shot('01_live'); sh('input tap 540 800'); time.sleep(3); shot('02_cockpit'); sh('input tap 540 800')
-tap('Volledig scherm'); time.sleep(6); shot('08_volledig'); crash('volledig'); print('FOCUS',sh('dumpsys window | grep mCurrentFocus').strip()); sh(f'am start -n {P}/.MainActivity'); time.sleep(3)
+tap('Volledig scherm'); time.sleep(6); shot('08_volledig'); crash('volledig'); print('FOCUS',sh('dumpsys window | grep mCurrentFocus').strip()); tap('Sluiten',0); time.sleep(3); print('FOCUS',sh('dumpsys window | grep mCurrentFocus').strip())
 tab('Testen'); time.sleep(2); shot('03_testen'); tab('Batterij'); time.sleep(2); shot('04_batterij'); tab('Logboek'); time.sleep(3); shot('05_logboek'); sh('input tap 540 750'); time.sleep(2); shot('06_staaf'); sh('input tap 540 750'); time.sleep(2); shot('07_details'); tap('Sluiten',0,True); crash('log')
 for k in range(12): sh(f'input tap {[135,405,675,945][(k*3)%4]} {TY}'); time.sleep(.25)
 for k in range(4): sh('input keyevent HOME'); time.sleep(1.2); sh(f'am start -n {P}/.MainActivity'); time.sleep(1.5)
