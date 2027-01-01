@@ -74,11 +74,12 @@ print('DISCHARGE',re.findall('discharge">[^<]*',sh(f'run-as {P} cat shared_prefs
 b=find('Testen',ui()); print('TABY',b and b.groups()); TY=(int(b[2])+int(b[4]))//2 if b else 345
 
 
+sh(f'pm grant {P} android.permission.POST_NOTIFICATIONS')
 def prefs(k): return re.findall(k+'[^/]*',sh(f'run-as {P} cat shared_prefs/settings.xml'))
 def day(): time.sleep(2); d=json.loads(sh(f'run-as {P} cat files/days.json'))[0]; return d['soundMs'],[round(v,1) for v in d['soundMah']],d['nightSoundMs']
 tab('Batterij'); [tap('Muziek of geluid') ]; shot('01_geluid'); tap('Sluiten',0); shot('02_verbruik'); tap('Laatste nacht'); tap('Sluiten',0); shot('03_nacht'); crash('batterij')
-tab('Logboek'); tap('Automatisch loggen',0); time.sleep(2); tap('Allow',0,True); tap('Toestaan',0,True); tab('Logboek'); tap('26 ',0,True); sh('input swipe 500 1800 500 700 300'); time.sleep(1); shot('04_logboek')
-tap('Xiaomi',3); m=[t for t in text() if 'Geluid' in t]; print('NET beurt',m); shot('05_beurt'); tap('Sluiten',3); crash('logboek')
+tab('Logboek'); tap('Automatisch loggen',0); time.sleep(2); tab('Logboek'); sh('input swipe 500 1800 500 700 300'); time.sleep(1); shot('04_logboek')
+tap('26 dec',3); m=[t for t in text() if 'Geluid' in t]; print('RIJEN',[t for t in text() if 'dec' in t]); print('NET beurt',m); shot('05_beurt'); tap('Sluiten',3); crash('logboek')
 print('NET SVC',sh(f'dumpsys activity services {P} | grep -c isForeground=true').strip())
 # zonder lader, scherm uit: stil, geluid, stil. De teller van de emulator staat vast, dus alleen de tijd telt.
 sh('input keyevent KEYCODE_SLEEP'); d0=day(); time.sleep(20)

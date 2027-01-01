@@ -223,15 +223,15 @@ class BatteryPage(private val activity: MainActivity, private val root: ViewGrou
         }
         val night = nightComparison(store.days)
         val kind = when (night?.withSound) {
-            true -> " met geluid"
-            false -> " zonder geluid"
+            true -> "\nnacht met geluid"
+            false -> "\nnacht zonder geluid"
             null -> ""
         }
         card.addRow("Laatste nacht", when {
             night == null -> "Nog geen nacht gemeten"
-            night.normal == null -> "${number(night.last, 0)} mA$kind\nvergelijken vanaf 4 zulke nachten"
+            night.normal == null -> "${number(night.last, 0)} mA$kind,\nvergelijken vanaf 4 zulke nachten"
             else -> "${number(night.last, 0)} mA, normaal ${number(night.normal, 0)}$kind" +
-                if (night.restless) "\nonrustiger dan gewoonlijk" else ""
+                if (night.restless) ",\nonrustiger dan gewoonlijk" else ""
         }) {
             activity.info("Laatste nacht", "Vergelijkt het verbruik met het scherm uit, tussen 0 en 6 uur, met je vorige " +
                 "nachten zonder lader. Nachten met minstens een half uur geluid vergelijkt de app alleen met elkaar. Is het plots veel hoger, dan hield een app het toestel wakker. Kijk dan in het batterijverbruik " +
