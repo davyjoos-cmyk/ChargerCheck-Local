@@ -70,7 +70,8 @@ class MainActivity : HudActivity() {
         tabs.forEach { it.asTab() }
         if (unreal) findViewById<TextView>(R.id.app_title).asTitle().apply {
             maxLines = 1
-            setAutoSizeTextTypeUniformWithConfiguration(9, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            setPaddingRelative(paddingStart, 0, dp(10), 0)
+            setAutoSizeTextTypeUniformWithConfiguration(9, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             layoutParams = layoutParams.apply { width = ViewGroup.LayoutParams.MATCH_PARENT }
         }
         tabs.forEachIndexed { i, tab -> tab.setOnClickListener { select(i) } }

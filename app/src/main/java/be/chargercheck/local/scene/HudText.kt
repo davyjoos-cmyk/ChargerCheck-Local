@@ -29,11 +29,11 @@ internal fun blend(a: Int, b: Int, part: Float): Int {
     return mix(24) or mix(16) or mix(8) or mix(0)
 }
 
-/** Metalen verloop over één regel: licht bovenaan, een donkere knik in het midden, en weer licht. */
+/** Metalen verloop over één regel: van licht bovenaan naar donkerder onderaan, zonder harde lijn door de letters. */
 internal fun metal(color: Int, top: Float, height: Float, mode: Shader.TileMode) = LinearGradient(
     0f, top, 0f, top + height,
-    intArrayOf(blend(color, Color.WHITE, 0.75f), blend(color, Color.WHITE, 0.25f), blend(color, Color.BLACK, 0.28f), blend(color, Color.WHITE, 0.15f)),
-    floatArrayOf(0.18f, 0.50f, 0.54f, 0.86f), mode
+    intArrayOf(blend(color, Color.WHITE, 0.8f), blend(color, Color.WHITE, 0.2f), blend(color, Color.BLACK, 0.30f)),
+    floatArrayOf(0.20f, 0.52f, 0.92f), mode
 )
 
 enum class TextRole { PLAIN, VALUE, TITLE }

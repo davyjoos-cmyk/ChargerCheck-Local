@@ -137,10 +137,12 @@ class StageView(context: Context, private val heightDp: Int) : View(context) {
             solid(canvas, decode(f.value), x, y, big, context.getColor(f.color), room)
             paint.typeface = plain
             paint.letterSpacing = 0.05f
-            fit(f.label.uppercase(), small, room)
+            // Met een getal erin staat er een eenheid, en mA is geen MA.
+            val label = if (f.label.any { it.isDigit() }) f.label else f.label.uppercase()
+            fit(label, small, room)
             paint.color = context.getColor(R.color.text_secondary)
             paint.setShadowLayer(context.dp(5).toFloat(), 0f, 0f, Color.BLACK)
-            canvas.drawText(f.label.uppercase(), x, y + small * 1.55f, paint)
+            canvas.drawText(label, x, y + small * 1.55f, paint)
             paint.clearShadowLayer()
             paint.letterSpacing = 0f
             if (middle) continue

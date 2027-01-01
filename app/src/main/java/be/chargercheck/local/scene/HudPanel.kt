@@ -4,7 +4,6 @@ import android.content.res.Resources
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.LinearGradient
-import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
@@ -71,7 +70,16 @@ abstract class HudPanel(
         canvas.drawPath(marks, line)
     }
 
-    override fun getOutline(outline: Outline) = Unit
+    /** Zonder dit delen alle knoppen één tekening, met de maat van de laatste. */
+    private val origin = object : ConstantState() {
+        override fun newDrawable(): Drawable = copy()
+        override fun getChangingConfigurations() = 0
+    }
+
+    override fun getConstantState(): ConstantState = origin
+
+    protected abstract fun copy(): HudPanel
+
     override fun setAlpha(alpha: Int) = Unit
     override fun setColorFilter(filter: ColorFilter?) = Unit
 
@@ -80,8 +88,22 @@ abstract class HudPanel(
 }
 
 // Android maakt deze aan vanuit de drawable-bestanden, zonder argumenten.
-class HudCard : HudPanel(14f, 0xE0141D1F.toInt(), 0xEA0A0F10.toInt(), 0x6A8FEFD0, brackets = true)
-class HudDialog : HudPanel(18f, 0xFF18262A.toInt(), 0xFF0B1213.toInt(), 0x998FEFD0.toInt(), brackets = true)
-class HudKey : HudPanel(12f, 0xD9296050.toInt(), 0xD9102A20.toInt(), 0xB05FE3A1.toInt())
-class HudChip : HudPanel(8f, 0xB0232C2B.toInt(), 0xB0141B1B.toInt(), 0x4A9DA8A3)
-class HudChipOn : HudPanel(8f, 0xE02F7357.toInt(), 0xE0153B2C.toInt(), 0xFF5FE3A1.toInt())
+class HudCard : HudPanel(14f, 0xE0141D1F.toInt(), 0xEA0A0F10.toInt(), 0x6A8FEFD0, brackets = true) {
+    override fun copy() = HudCard()
+}
+
+class HudDialog : HudPanel(18f, 0xFF18262A.toInt(), 0xFF0B1213.toInt(), 0x998FEFD0.toInt(), brackets = true) {
+    override fun copy() = HudDialog()
+}
+
+class HudKey : HudPanel(12f, 0xD9296050.toInt(), 0xD9102A20.toInt(), 0xB05FE3A1.toInt()) {
+    override fun copy() = HudKey()
+}
+
+class HudChip : HudPanel(8f, 0xB0232C2B.toInt(), 0xB0141B1B.toInt(), 0x4A9DA8A3) {
+    override fun copy() = HudChip()
+}
+
+class HudChipOn : HudPanel(8f, 0xE02F7357.toInt(), 0xE0153B2C.toInt(), 0xFF5FE3A1.toInt()) {
+    override fun copy() = HudChipOn()
+}
