@@ -289,6 +289,7 @@ class Store(context: Context) {
         .put("netMah", JSONArray(d.netMah.toList())).put("netMs", JSONArray(d.netMs.toList()))
         .put("soundMah", JSONArray(d.soundMah.toList())).put("soundMs", JSONArray(d.soundMs.toList()))
         .put("nightSoundMs", d.nightSoundMs)
+        .put("styleMah", JSONArray(d.styleMah.toList())).put("styleMs", JSONArray(d.styleMs.toList()))
 
     private fun dayFrom(o: JSONObject) = Day(o.getInt("date")).apply {
         onMah = o.getDouble("onMah")
@@ -307,6 +308,10 @@ class Store(context: Context) {
             soundMs[i] = o.optJSONArray("soundMs")?.optLong(i) ?: 0
         }
         nightSoundMs = o.optLong("nightSoundMs", -1)
+        for (i in styleMs.indices) {
+            styleMah[i] = o.optJSONArray("styleMah")?.optDouble(i, 0.0) ?: 0.0
+            styleMs[i] = o.optJSONArray("styleMs")?.optLong(i) ?: 0
+        }
     }
 
     private fun toJson(d: DischargeRecord) = JSONObject()
@@ -347,7 +352,7 @@ class Store(context: Context) {
             .putOpt("charger", s.chargerId).put("confirmed", s.chargerConfirmed)
             .putOpt("throttled", s.throttledAtLevel).put("curve", curve)
             .put("on", toJson(s.screenOn)).put("off", toJson(s.screenOff))
-            .put("sound", JSONArray(s.soundMs.toList()))
+            .put("sound", JSONArray(s.soundMs.toList())).put("styled", s.styledMs)
             .putOpt("counter0", s.startCounter).putOpt("counter1", s.endCounter)
     }
 
@@ -373,6 +378,7 @@ class Store(context: Context) {
         read(screenOn, o.optJSONArray("on"))
         read(screenOff, o.optJSONArray("off"))
         for (i in soundMs.indices) soundMs[i] = o.optJSONArray("sound")?.optLong(i) ?: 0
+        styledMs = o.optLong("styled")
         startCounter = o.number("counter0")
         endCounter = o.number("counter1")
         val curve = o.getJSONArray("curve")

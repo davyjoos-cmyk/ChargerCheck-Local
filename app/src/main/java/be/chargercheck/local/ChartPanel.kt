@@ -134,6 +134,9 @@ class ChartPanel(private val activity: Activity, holder: LinearLayout, compact: 
         else -> "${number(seconds / 60, 1)} min"
     }
 
+    /** In een lang venster is opschuiven per seconde niet te zien. */
+    private fun flow() = if (WINDOWS[window] <= 5) 1.0 else 0.0
+
     private fun range(line: ChartLine): String {
         val values = line.ys.filter { !it.isNaN() }
         if (values.isEmpty()) return NONE
@@ -149,7 +152,7 @@ class ChartPanel(private val activity: Activity, holder: LinearLayout, compact: 
         title.text = listOf("Vermogen", "Stroom", "Vermogen (groen) en stroom (blauw)")[mode]
         chart.show(
             main, if (mode == 2) current else null, -WINDOWS[window] * 60.0, 0.0,
-            listOf("-${WINDOWS[window]} min", "nu"), START_TEXT, xText = ::ago
+            listOf("-${WINDOWS[window]} min", "nu"), START_TEXT, ChartStyle(flow = flow()), ::ago
         )
         summary.text = range(main)
     }
@@ -165,7 +168,7 @@ class ChartPanel(private val activity: Activity, holder: LinearLayout, compact: 
         title.text = "Temperatuur van de batterij (oranje 40 °C, rood 45 °C)"
         chart.show(
             line, null, -WINDOWS[window] * 60.0, 0.0, listOf("-${WINDOWS[window]} min", "nu"), START_TEXT,
-            ChartStyle(ticks = ticks, limits = listOf(40.0 to R.color.warm, 45.0 to R.color.hot)), ::ago
+            ChartStyle(ticks = ticks, limits = listOf(40.0 to R.color.warm, 45.0 to R.color.hot), flow = flow()), ::ago
         )
         summary.text = range(line)
     }

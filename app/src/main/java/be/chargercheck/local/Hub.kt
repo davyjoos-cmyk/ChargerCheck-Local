@@ -32,6 +32,8 @@ object Hub {
 
     var network = Network.UNKNOWN
         private set
+    /** De 3D-beelden lopen; het logboek houdt die tijd apart. */
+    private val scenes = HashSet<Any>()
     private var lastLevel = -1
     private var lastLevelAt = 0L
     var discharge: Discharge? = null
@@ -74,8 +76,17 @@ object Hub {
         )
     }
 
+    private fun read() = reader.read()?.copy(styled = scenes.isNotEmpty())
+
+    /** Bij het wisselen van scherm start het nieuwe [source] voor het oude stopt. */
+    fun sceneChanged(source: Any, on: Boolean) {
+        val before = scenes.isNotEmpty()
+        if (on) scenes.add(source) else scenes.remove(source)
+        if (before != scenes.isNotEmpty() && autoLog) reader.read()?.screenOn?.let(::markUsage)
+    }
+
     fun sample(): Reading? {
-        val reading = reader.read() ?: return null
+        val reading = read() ?: return null
         val previous = history.lastOrNull()
         history.addLast(reading)
         while (reading.at - history.first().at > HISTORY_MS) history.removeFirst()
@@ -110,9 +121,9 @@ object Hub {
 
     /** Verbruik bijhouden bij elke wissel van scherm of lader. */
     fun markUsage(screenOn: Boolean) {
-        val r = reader.read() ?: return
+        val r = read() ?: return
         val mah = r.remainingMah ?: reader.designMah?.let { it * r.level / 100.0 }
-        usage.mark(r.clock, mah, screenOn, r.plugged, network, r.sound)
+        usage.mark(r.clock, mah, screenOn, r.plugged, network, r.sound, r.styled)
         store.saveDays()
     }
 

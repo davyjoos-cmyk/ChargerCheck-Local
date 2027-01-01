@@ -32,7 +32,9 @@ data class Reading(
     val systemTimeLeftMs: Long? = null,
     val thermalStatus: Int? = null,
     val screenOn: Boolean? = null,
-    val sound: Sound? = null
+    val sound: Sound? = null,
+    /** De 3D-beelden stonden op het scherm en verbruikten zelf stroom. */
+    val styled: Boolean = false
 ) {
     val plugged: Boolean get() = plug != 0
     val watts: Double? get() = if (volts != null && milliAmps != null) volts * milliAmps / 1000 else null
@@ -81,6 +83,9 @@ class Session(val start: Long, val startLevel: Int) {
     // Vermogen met het scherm aan en uit, onder 75 % en zonder de opbouw van de eerste minuut.
     val screenOn = ScreenPart()
     val screenOff = ScreenPart()
+
+    /** Tijd met de 3D-beelden op het scherm. */
+    var styledMs = 0L
 
     /** Tijd per soort geluid, in de volgorde van [Sound]. */
     val soundMs = LongArray(3)
@@ -194,6 +199,7 @@ class SessionTracker {
         val dt = b.at - a.at
         if (dt <= 0 || dt > MAX_STEP_MS) return
         b.sound?.let { s.soundMs[it.ordinal] += dt }
+        if (b.styled) s.styledMs += dt
         val ma = mean(a.milliAmps, b.milliAmps) ?: return
         val watts = mean(a.watts, b.watts) ?: return
         if (b.full) {
@@ -210,7 +216,7 @@ class SessionTracker {
             s.maxWattsLevel = b.level
         }
         detectThrottling(s, watts, dt, b)
-        if (s.chargeMs > 60_000 && b.level in 0..75 && a.screenOn == b.screenOn) {
+        if (s.chargeMs > 60_000 && b.level in 0..75 && a.screenOn == b.screenOn && !a.styled && !b.styled) {
             when (b.screenOn) {
                 true -> s.screenOn.add(dt, watts, b.level)
                 false -> s.screenOff.add(dt, watts, b.level)

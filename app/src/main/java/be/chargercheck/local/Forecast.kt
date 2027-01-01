@@ -229,6 +229,14 @@ fun soundUse(days: List<Day>, vararg kinds: Sound = arrayOf(Sound.DEVICE, Sound.
     return Comparison(silent.first, playing.first, confidenceOf(minOf(silent.second, playing.second)))
 }
 
+/** Verbruik in mA met het scherm aan, zonder en met de 3D-beelden, minstens een half uur van elk. */
+fun styleUse(days: List<Day>): Comparison? {
+    val hours = (0..1).map { i -> days.sumOf { it.styleMs[i] } / Session.HOUR_MS }
+    if (hours.any { it < 0.5 }) return null
+    val rate = (0..1).map { i -> days.sumOf { it.styleMah[i] } / hours[i] }
+    return Comparison(rate[0], rate[1], confidenceOf(hours.minOrNull()!! * 4))
+}
+
 private fun confidenceOf(hours: Double) =
     if (hours >= 40) Confidence.HIGH else if (hours >= 12) Confidence.MEDIUM else Confidence.LOW
 

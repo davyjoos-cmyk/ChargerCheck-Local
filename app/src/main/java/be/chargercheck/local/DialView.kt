@@ -63,7 +63,7 @@ class DialView(context: Context) : View(context) {
     }
 
     private fun drawGauge(canvas: Canvas, cx: Float, cy: Float, radius: Float, thick: Float, size: Float) {
-        val top = SCALES.first { it >= maxOf(peak, abs(watts)) || it == SCALES.last() }
+        val top = scaleFor(maxOf(peak, abs(watts)))
         fun angle(value: Double) = START + SWEEP * (value / top).coerceIn(0.0, 1.0).toFloat()
         stroke.color = context.getColor(R.color.chip_off)
         canvas.drawArc(arc, START, SWEEP, false, stroke)
@@ -106,9 +106,12 @@ class DialView(context: Context) : View(context) {
         canvas.drawText(value, x, y, text)
     }
 
-    private companion object {
-        const val START = 140f
-        const val SWEEP = 260f
-        val SCALES = listOf(5.0, 10.0, 20.0, 40.0, 80.0, 120.0, 240.0)
+    companion object {
+        /** Hoogste waarde op de schaal die bij dit vermogen past. */
+        fun scaleFor(watts: Double): Double = SCALES.first { it >= watts || it == SCALES.last() }
+
+        private const val START = 140f
+        private const val SWEEP = 260f
+        private val SCALES = listOf(5.0, 10.0, 20.0, 40.0, 80.0, 120.0, 240.0)
     }
 }

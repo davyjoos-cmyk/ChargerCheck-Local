@@ -306,6 +306,10 @@ class Day(val date: Int) {
     val soundMah = DoubleArray(3)
     val soundMs = LongArray(3)
 
+    // Verbruik met het scherm aan, zonder en met 3D-beelden.
+    val styleMah = DoubleArray(2)
+    val styleMs = LongArray(2)
+
     /** Deel van de nacht met geluid; -1 als dat niet gemeten is (vóór versie 1.5). */
     var nightSoundMs = -1L
 
@@ -332,17 +336,17 @@ class UsageMeter(
 ) {
     private class Mark(
         val clock: Long, val mah: Double, val screenOn: Boolean, val plugged: Boolean, val network: Network,
-        val sound: Sound?
+        val sound: Sound?, val styled: Boolean
     )
 
     private var last: Mark? = null
 
     fun mark(
         clock: Long, mah: Double?, screenOn: Boolean, plugged: Boolean, network: Network = Network.UNKNOWN,
-        sound: Sound? = null
+        sound: Sound? = null, styled: Boolean = false
     ) {
         val previous = last
-        last = mah?.let { Mark(clock, it, screenOn, plugged, network, sound) }
+        last = mah?.let { Mark(clock, it, screenOn, plugged, network, sound, styled) }
         if (previous == null || mah == null || previous.plugged) return
         val ms = clock - previous.clock
         val used = previous.mah - mah
@@ -357,6 +361,9 @@ class UsageMeter(
         if (previous.screenOn) {
             day.onMah += used
             day.onMs += ms
+            val i = if (previous.styled) 1 else 0
+            day.styleMah[i] += used
+            day.styleMs[i] += ms
         } else {
             day.offMah += used
             day.offMs += ms
