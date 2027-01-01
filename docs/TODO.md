@@ -147,22 +147,22 @@ Afspraken:
 
 Volgorde (na stap 1 een APK om stijl en verbruik op de 13T Pro te beoordelen):
 
-- [ ] 181 Stap 1, basisstijl overal: ruimte met mist en lichtstralen, glas en metaal, gloeiende randen, camera die van tab naar tab beweegt (met 180)
-- [ ] 182 Stap 2, Live: 3D-batterij als middelpunt, cijfers als zwevend display (met 173 tot 179)
-- [ ] 183 Stap 3, Batterij: opengewerkte batterij met slijtage en warmte in de lagen
-- [ ] 184 Stap 3, Testen: testbank waarop lader en kabel oplichten
-- [ ] 185 Stap 4, Logboek: laadbeurten als lichtgevende 3D-staven op een tijdlijn, gewone lijst eronder
+- [x] 181 Stap 1, basisstijl overal: ruimte met mist en lichtstralen, glas en metaal, gloeiende randen, camera die van tab naar tab beweegt (met 180)
+- [x] 182 Stap 2, Live: 3D-batterij als middelpunt, cijfers als zwevend display (met 173 tot 179)
+- [x] 183 Stap 3, Batterij: opengewerkte batterij met slijtage en warmte in de lagen
+- [x] 184 Stap 3, Testen: testbank waarop lader en kabel oplichten
+- [x] 185 Stap 4, Logboek: laadbeurten als lichtgevende 3D-staven op een tijdlijn, gewone lijst eronder
 
 Onderdelen:
 
-- [ ] 173 3D-batterij van glas en metaal, draaibaar met de vinger, vloeistof op het echte percentage
-- [ ] 174 Vloeistof die golft en meeklotst bij kantelen
-- [ ] 175 Energiestroom: lichtdeeltjes van lader naar batterij, sneller bij meer watt, omgekeerd bij ontladen
-- [ ] 176 Cockpit: wattmeter als dashboard uit een racegame
-- [ ] 177 Warmte-effect: gloed van blauw naar oranje en rood volgens de temperatuur
-- [ ] 178 Korte animatie met energieflits bij het insteken van de lader
-- [ ] 179 Neongrafieken met gloeiende, vloeiend bewegende lijnen
-- [ ] 180 Achtergrond met diepte die meebeweegt bij kantelen
+- [x] 173 3D-batterij van glas en metaal, draaibaar met de vinger, vloeistof op het echte percentage
+- [x] 174 Vloeistof die golft en meeklotst bij kantelen
+- [x] 175 Energiestroom: lichtdeeltjes van lader naar batterij, sneller bij meer watt, omgekeerd bij ontladen
+- [x] 176 Cockpit: wattmeter als dashboard uit een racegame
+- [x] 177 Warmte-effect: gloed van blauw naar oranje en rood volgens de temperatuur
+- [x] 178 Korte animatie met energieflits bij het insteken van de lader
+- [x] 179 Neongrafieken met gloeiende, vloeiend bewegende lijnen
+- [x] 180 Achtergrond met diepte die meebeweegt bij kantelen
 
 ## Aandachtspunt
 

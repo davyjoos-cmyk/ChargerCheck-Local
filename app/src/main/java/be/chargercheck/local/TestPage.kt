@@ -772,10 +772,10 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
     }
 
     /** Cijfers boven de testbank. */
-    fun figures(r: Reading): List<Figure> = listOf(
+    fun figures(r: Reading): List<Figure> = listOfNotNull(
         Figure(Corner.TOP_LEFT, charger?.name ?: "Geen lader gekozen", port.ifEmpty { "lader" }),
         Figure(Corner.TOP_RIGHT, "${signed(r.watts, 1)} W", if (r.plugged) "in de batterij" else "verbruik", R.color.accent),
-        Figure(Corner.BOTTOM_LEFT, cable.ifEmpty { "Kabel niet ingevuld" }, "kabel", R.color.text_secondary)
+        cable.takeIf { it.isNotEmpty() }?.let { Figure(Corner.BOTTOM_LEFT, it, "kabel") }
     )
 
     fun update(r: Reading) {
