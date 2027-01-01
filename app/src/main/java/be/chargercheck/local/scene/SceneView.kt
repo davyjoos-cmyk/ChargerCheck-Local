@@ -130,6 +130,7 @@ class SceneView(context: Context, private val backdrop: Boolean, private val onF
         changedAt = SystemClock.uptimeMillis()
         yaw = 0f
         yawSpeed = 0f
+        stages[index]?.reveal()
         wake()
     }
 
@@ -244,6 +245,7 @@ class SceneView(context: Context, private val backdrop: Boolean, private val onF
                 yaw, tiltX, tiltY, (now - pluggedAt) / 1000f, bars, barScroll, barSelected
             )
             requestRender()
+            stages[tab]?.tilt(tiltX, tiltY)
         }
         // Stilgezet: dit was het laatste beeld.
         if (frozen && !moving) return
@@ -351,8 +353,8 @@ class SceneView(context: Context, private val backdrop: Boolean, private val onF
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textAlign = Paint.Align.CENTER
-            textSize = size * 0.068f
-            isFakeBoldText = true
+            textSize = size * 0.062f
+            typeface = context.hudDisplay()
         }
         val c = size / 2f
         for (i in 0..50) {

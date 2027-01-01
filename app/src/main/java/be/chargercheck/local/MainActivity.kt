@@ -1,6 +1,5 @@
 package be.chargercheck.local
 
-import android.app.Activity
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -12,9 +11,12 @@ import be.chargercheck.local.scene.Corner
 import be.chargercheck.local.scene.Figure
 import be.chargercheck.local.scene.SceneView
 import be.chargercheck.local.scene.StageView
+import be.chargercheck.local.scene.HudActivity
 import be.chargercheck.local.scene.Style
+import be.chargercheck.local.scene.asTab
+import be.chargercheck.local.scene.asTitle
 
-class MainActivity : Activity() {
+class MainActivity : HudActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var live: LivePage
@@ -43,7 +45,7 @@ class MainActivity : Activity() {
             Style.trying = false
             Style.unreal = false
         }
-        val unreal = Style.active(this)
+        unreal = Style.active(this)
         if (unreal) setTheme(R.style.AppTheme_Unreal)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -65,6 +67,12 @@ class MainActivity : Activity() {
             findViewById(R.id.page_battery), findViewById(R.id.page_log))
         tabs = listOf(findViewById(R.id.tab_live), findViewById(R.id.tab_test),
             findViewById(R.id.tab_battery), findViewById(R.id.tab_log))
+        tabs.forEach { it.asTab() }
+        if (unreal) findViewById<TextView>(R.id.app_title).asTitle().apply {
+            maxLines = 1
+            setAutoSizeTextTypeUniformWithConfiguration(9, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            layoutParams = layoutParams.apply { width = ViewGroup.LayoutParams.MATCH_PARENT }
+        }
         tabs.forEachIndexed { i, tab -> tab.setOnClickListener { select(i) } }
         select(savedInstanceState?.getInt("tab") ?: 0)
     }

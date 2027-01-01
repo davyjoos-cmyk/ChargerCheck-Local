@@ -13,6 +13,8 @@ import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import be.chargercheck.local.scene.hud
+import be.chargercheck.local.scene.hudFont
 import kotlin.math.abs
 
 /** Eén lijn; NaN in [ys] onderbreekt ze. */
@@ -54,7 +56,7 @@ class ChartView(context: Context) : View(context) {
         }
 
     /** Gloeiende lijnen bij de Unreal-stijl. */
-    private val neon = context.themed(R.attr.cardBackground) == R.drawable.card_glass
+    private val neon = context.hud()
     private var shownAt = 0L
 
     private var touchX: Float? = null
@@ -82,6 +84,7 @@ class ChartView(context: Context) : View(context) {
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics)
     }
+    private val labelFont = if (neon) context.hudFont() else null
     private val labelColor = context.getColor(R.color.text_secondary)
     private val valueColor = context.getColor(R.color.text_primary)
 
@@ -131,6 +134,7 @@ class ChartView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (labelFont != null) label.typeface = labelFont
         val main = first
         val sharedValues = if (style.shared) second?.ys?.filter { !it.isNaN() } ?: emptyList() else emptyList()
         val values = (main?.ys?.filter { !it.isNaN() } ?: emptyList()) + sharedValues

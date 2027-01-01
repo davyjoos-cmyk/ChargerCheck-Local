@@ -5,6 +5,8 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Shader
+import android.os.SystemClock
 import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.VelocityTracker
@@ -29,6 +31,11 @@ class StageView(context: Context, private val heightDp: Int) : View(context) {
     var onTap: (x: Float) -> Unit = {}
 
     private var figures = listOf<Figure>()
+    private val display = context.hudDisplay()
+    private val plain = context.hudFont()
+    private var tiltX = 0f
+    private var tiltY = 0f
+    private var shownAt = 0L
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var speed: VelocityTracker? = null
@@ -44,6 +51,20 @@ class StageView(context: Context, private val heightDp: Int) : View(context) {
     fun show(new: List<Figure>) {
         figures = new
         contentDescription = new.joinToString(", ") { "${it.value} ${it.label}" }
+        invalidate()
+    }
+
+    /** De diepte van de cijfers volgt de stand van het toestel. */
+    fun tilt(x: Float, y: Float) {
+        if (abs(x - tiltX) + abs(y - tiltY) < 0.015f) return
+        tiltX = x
+        tiltY = y
+        invalidate()
+    }
+
+    /** Laat de cijfers zich opnieuw opbouwen, bij het openen van een tabblad. */
+    fun reveal() {
+        shownAt = SystemClock.uptimeMillis()
         invalidate()
     }
 
@@ -110,30 +131,79 @@ class StageView(context: Context, private val heightDp: Int) : View(context) {
             val y = when {
                 middle -> height / 2f + height * 0.235f
                 top -> context.dp(6) + big
-                else -> height - context.dp(12) - small * 1.4f
+                else -> height - context.dp(12) - small * 1.6f
             }
             paint.textAlign = if (middle) Paint.Align.CENTER else if (left) Paint.Align.LEFT else Paint.Align.RIGHT
-            paint.setShadowLayer(context.dp(6).toFloat(), 0f, 0f, Color.BLACK)
-            write(canvas, f.value, x, y, big, f.color, room)
-            write(canvas, f.label, x, y + small * 1.35f, small, R.color.text_secondary, room)
+            solid(canvas, decode(f.value), x, y, big, context.getColor(f.color), room)
+            paint.typeface = plain
+            paint.letterSpacing = 0.05f
+            fit(f.label.uppercase(), small, room)
+            paint.color = context.getColor(R.color.text_secondary)
+            paint.setShadowLayer(context.dp(5).toFloat(), 0f, 0f, Color.BLACK)
+            canvas.drawText(f.label.uppercase(), x, y + small * 1.55f, paint)
             paint.clearShadowLayer()
+            paint.letterSpacing = 0f
             if (middle) continue
             // Dun lijntje dat het cijfer aan de rand vastzet.
             paint.color = context.getColor(f.color)
             paint.alpha = 130
             val line = context.dp(34).toFloat()
-            val bar = y + small * 1.75f
+            val bar = y + small * 1.95f
             canvas.drawRect(if (left) x else x - line, bar, if (left) x + line else x, bar + context.dp(1), paint)
         }
+        if (SystemClock.uptimeMillis() - shownAt < REVEAL_MS) postInvalidateDelayed(33)
     }
 
     /** Lange teksten krimpen tot ze passen. */
-    private fun write(canvas: Canvas, text: String, x: Float, y: Float, size: Float, color: Int, room: Float) {
+    private fun fit(text: String, size: Float, room: Float) {
         paint.textSize = size
         val wide = paint.measureText(text)
         if (wide > room) paint.textSize = size * room / wide
-        paint.color = context.getColor(color)
-        paint.isFakeBoldText = size > sp(20f)
+    }
+
+    /** Letters met diepte: lagen achter elkaar voor de zijkant, metaal vooraan en een lichte rand. */
+    private fun solid(canvas: Canvas, text: String, x: Float, y: Float, size: Float, color: Int, room: Float) {
+        paint.typeface = display
+        fit(text, size * 0.88f, room)
+        val high = paint.textSize
+        val depth = high * 0.17f
+        val dx = (0.35f - tiltX * 1.6f).coerceIn(-1f, 1f) * depth
+        val dy = (0.80f + tiltY * 1.2f).coerceIn(-0.4f, 1f) * depth
+        val layers = depth.toInt().coerceIn(4, 16)
+        paint.color = blend(color, Color.BLACK, 0.55f)
+        paint.setShadowLayer(high * 0.35f, 0f, 0f, color and 0xFFFFFF or -0x60000000)
+        canvas.drawText(text, x + dx, y + dy, paint)
+        paint.clearShadowLayer()
+        for (i in layers downTo 1) {
+            val part = i.toFloat() / layers
+            paint.color = blend(color, Color.BLACK, 0.45f + 0.35f * part)
+            canvas.drawText(text, x + dx * part, y + dy * part, paint)
+        }
+        paint.color = color
+        paint.shader = metal(color, y - high * 0.86f, high, Shader.TileMode.CLAMP)
         canvas.drawText(text, x, y, paint)
+        paint.shader = null
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = high * 0.018f
+        paint.color = blend(color, Color.WHITE, 0.7f) and 0xFFFFFF or -0x60000000
+        canvas.drawText(text, x, y, paint)
+        paint.style = Paint.Style.FILL
+    }
+
+    /** Bij het openen van een tabblad rollen de tekens kort door voor ze stilvallen, van links naar rechts. */
+    private fun decode(text: String): String {
+        val now = SystemClock.uptimeMillis()
+        val done = ((now - shownAt).toFloat() / REVEAL_MS * (text.length + 3)).toInt()
+        if (done >= text.length + 3) return text
+        return String(CharArray(text.length) { i ->
+            val c = text[i]
+            if (i < done - 2 || !c.isLetterOrDigit()) c
+            else if (c.isDigit()) '0' + ((now / 40 + i * 7) % 10).toInt() else CODE[((now / 40 + i * 5) % CODE.length).toInt()]
+        })
+    }
+
+    private companion object {
+        const val REVEAL_MS = 650L
+        const val CODE = "ABCDEFHKLMNPRSTUVXZ"
     }
 }

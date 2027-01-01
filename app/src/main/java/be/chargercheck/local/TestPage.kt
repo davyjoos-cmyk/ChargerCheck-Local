@@ -17,6 +17,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import be.chargercheck.local.scene.Corner
 import be.chargercheck.local.scene.Figure
+import be.chargercheck.local.scene.newText
 import kotlin.math.abs
 
 /** Tabblad Testen: laders, poorten en kabels vergelijken, powerbanktest en experimenten. */
@@ -103,7 +104,7 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
 
         form.addHeading("Powerbanktest")
         powerbank = form.addCard()
-        powerbankText = TextView(activity)
+        powerbankText = newText(activity)
 
         form.addHeading("Experimenten")
         form.addCard().apply {

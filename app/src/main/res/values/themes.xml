@@ -9,6 +9,8 @@
         <item name="android:alertDialogTheme">@style/AppDialog</item>
         <item name="cardBackground">@drawable/card</item>
         <item name="headerBackground">@color/card</item>
+        <item name="chipOn">@drawable/chip_on</item>
+        <item name="chipOff">@drawable/chip_off</item>
     </style>
 
     <!-- Glas en gloed boven de 3D-ruimte. -->
@@ -19,6 +21,10 @@
         <item name="android:buttonStyle">@style/AppButton.Unreal</item>
         <item name="cardBackground">@drawable/card_glass</item>
         <item name="headerBackground">@color/glass_header</item>
+        <item name="chipOn">@drawable/chip_hud_on</item>
+        <item name="chipOff">@drawable/chip_hud</item>
+        <item name="android:fontFamily">@font/hud</item>
+        <item name="android:alertDialogTheme">@style/AppDialog.Unreal</item>
     </style>
 
     <style name="AppButton" parent="android:Widget.Material.Button">
@@ -31,10 +37,30 @@
 
     <style name="AppButton.Unreal">
         <item name="android:background">@drawable/button_glass</item>
+        <item name="android:fontFamily">@font/hud</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:letterSpacing">0.04</item>
+        <item name="android:shadowColor">#995FE3A1</item>
+        <item name="android:shadowRadius">14</item>
     </style>
 
     <style name="AppDialog" parent="android:Theme.Material.Dialog.Alert">
         <item name="android:windowBackground">@drawable/dialog</item>
         <item name="android:colorAccent">@color/accent</item>
+    </style>
+
+    <style name="AppDialog.Unreal">
+        <item name="android:windowBackground">@drawable/dialog_hud</item>
+        <item name="android:fontFamily">@font/hud</item>
+        <item name="android:windowTitleStyle">@style/HudDialogTitle</item>
+    </style>
+
+    <style name="HudDialogTitle" parent="android:Widget.Material.TextView">
+        <item name="android:fontFamily">@font/hud_display</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:textColor">@color/accent</item>
+        <item name="android:shadowColor">#995FE3A1</item>
+        <item name="android:shadowRadius">16</item>
     </style>
 </resources>
