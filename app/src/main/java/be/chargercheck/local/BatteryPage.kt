@@ -137,6 +137,7 @@ class BatteryPage(private val activity: MainActivity, private val root: ViewGrou
             "${number(mah, 0)} mAh" + (capacity?.let { "\n${number(mah * 100 / it, 1)} %" } ?: "")
         })
         addNetwork(card)
+        addSound(card, capacity)
         card.addNote(
             if (Hub.autoLog) "Gemiddelde van de laatste 7 dagen met gegevens."
             else "Zet in het Logboek automatisch loggen aan om dit te meten."
@@ -155,6 +156,30 @@ class BatteryPage(private val activity: MainActivity, private val root: ViewGrou
                     off?.let { "Scherm uit: ${text(it)}." }, on?.let { "Scherm aan: ${text(it)}." },
                     "Uit je logboek van de laatste 30 dagen. Dit is een verband, geen bewijs: op mobiel netwerk ben je meestal " +
                         "onderweg, met ander gebruik en soms een zwak signaal. Met het scherm uit is de vergelijking het zuiverst."
+                ).joinToString("\n\n")
+            )
+        }
+    }
+
+    private fun addSound(card: ViewGroup, capacity: Double?) {
+        val days = store.days.take(30)
+        val all = soundUse(days)
+        fun text(c: Comparison) = "stil ${number(c.first, 0)} mA, geluid ${number(c.second, 0)} mA"
+        card.addRow("Muziek of geluid, scherm uit", all?.let { withConfidence(text(it), it.confidence) } ?: "Vanaf 2 uur van elk") {
+            activity.info(
+                "Muziek of geluid",
+                listOfNotNull(
+                    all?.let { c ->
+                        val extra = c.second - c.first
+                        if (extra <= 0) "Geluid afspelen kost bij jou geen meetbaar extra verbruik."
+                        else "Een uur luisteren met het scherm uit kost ongeveer ${number(extra, 0)} mAh extra" +
+                            (capacity?.let { ", of ${number(extra * 100 / it, 1)} % van je batterij." } ?: ".")
+                    },
+                    soundUse(days, Sound.BLUETOOTH)?.let { "Via Bluetooth: ${number(it.second, 0)} mA in totaal." },
+                    soundUse(days, Sound.DEVICE)?.let { "Via het toestel zelf of een kabel: ${number(it.second, 0)} mA in totaal." },
+                    "Uit je logboek van de laatste 30 dagen, alleen zonder lader: tijdens het laden is dit verbruik niet " +
+                        "apart te meten. De app ziet enkel of er geluid speelt en of dat via Bluetooth gaat, niet welke app of " +
+                        "welk nummer."
                 ).joinToString("\n\n")
             )
         }
@@ -197,14 +222,19 @@ class BatteryPage(private val activity: MainActivity, private val root: ViewGrou
                 "wijst op ander gebruik, of op een app die meer op de achtergrond doet.")
         }
         val night = nightComparison(store.days)
-        val restless = night != null && night.first > night.second * 1.5 && night.first - night.second > 15
+        val kind = when (night?.withSound) {
+            true -> " met geluid"
+            false -> " zonder geluid"
+            null -> ""
+        }
         card.addRow("Laatste nacht", when {
-            night == null -> "Vanaf 4 nachten"
-            restless -> "${number(night.first, 0)} mA, normaal ${number(night.second, 0)}\nonrustiger dan gewoonlijk"
-            else -> "${number(night.first, 0)} mA, normaal ${number(night.second, 0)}"
+            night == null -> "Nog geen nacht gemeten"
+            night.normal == null -> "${number(night.last, 0)} mA$kind\nvergelijken vanaf 4 zulke nachten"
+            else -> "${number(night.last, 0)} mA, normaal ${number(night.normal, 0)}$kind" +
+                if (night.restless) "\nonrustiger dan gewoonlijk" else ""
         }) {
             activity.info("Laatste nacht", "Vergelijkt het verbruik met het scherm uit, tussen 0 en 6 uur, met je vorige " +
-                "nachten. Is het plots veel hoger, dan hield een app het toestel wakker. Kijk dan in het batterijverbruik " +
+                "nachten zonder lader. Nachten met minstens een half uur geluid vergelijkt de app alleen met elkaar. Is het plots veel hoger, dan hield een app het toestel wakker. Kijk dan in het batterijverbruik " +
                 "van Android welke app dat was.")
         }
 

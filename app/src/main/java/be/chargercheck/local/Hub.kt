@@ -112,7 +112,7 @@ object Hub {
     fun markUsage(screenOn: Boolean) {
         val r = reader.read() ?: return
         val mah = r.remainingMah ?: reader.designMah?.let { it * r.level / 100.0 }
-        usage.mark(r.clock, mah, screenOn, r.plugged, network)
+        usage.mark(r.clock, mah, screenOn, r.plugged, network, r.sound)
         store.saveDays()
     }
 

@@ -22,12 +22,13 @@ import android.os.PowerManager
 
 /**
  * Logt laadbeurten zolang "Automatisch loggen" aanstaat. Zonder lader wacht de service enkel op
- * signalen van lader, scherm en netwerk: er wordt dan niets gepold en het toestel slaapt gewoon.
+ * signalen van lader, scherm, netwerk en geluid: er wordt dan niets gepold en het toestel slaapt gewoon.
  */
 class LogService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var wakeLock: PowerManager.WakeLock
+    private lateinit var stopSoundWatch: () -> Unit
 
     private val ticker = object : Runnable {
         @SuppressLint("WakelockTimeout")
@@ -96,6 +97,7 @@ class LogService : Service() {
             addAction(Intent.ACTION_BATTERY_CHANGED)
         })
         connectivity().registerDefaultNetworkCallback(networkCallback, handler)
+        stopSoundWatch = Hub.reader.soundWatch.start(handler) { Hub.markUsage(isScreenOn()) }
         Hub.serviceRunning(this, true)
         Hub.markUsage(isScreenOn())
     }
@@ -116,6 +118,7 @@ class LogService : Service() {
         handler.removeCallbacks(ticker)
         unregisterReceiver(events)
         connectivity().unregisterNetworkCallback(networkCallback)
+        stopSoundWatch()
         Hub.networkChanged(Network.UNKNOWN, isScreenOn())
         if (wakeLock.isHeld) wakeLock.release()
         Hub.serviceRunning(this, false)

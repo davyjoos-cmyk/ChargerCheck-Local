@@ -62,6 +62,7 @@ class SessionDialog(private val activity: MainActivity, private val s: Session, 
         "Snelste moment: ${number(s.maxWatts, 1)} W" +
             if (s.maxWattsLevel >= 0) " bij ${s.maxWattsLevel} %, om ${clockTime(s.maxWattsAt)}" else "",
         screenEffect(s)?.let { (on, off) -> "Scherm aan: ${number(on, 1)} W, scherm uit: ${number(off, 1)} W" },
+        soundText(),
         counterText(),
         s.maxTemperature?.let { "Hoogste temperatuur: ${number(it, 1)} °C" },
         s.throttledAtLevel?.let { "Vermoedelijk afgeremd door warmte vanaf $it %" },
@@ -73,6 +74,16 @@ class SessionDialog(private val activity: MainActivity, private val s: Session, 
             null
         }
     ).joinToString("\n")
+
+    private fun soundText(): String? {
+        if (s.playedMs < 60_000) return null
+        val bluetooth = s.soundMs[Sound.BLUETOOTH.ordinal]
+        return "Geluid gespeeld: ${duration(s.playedMs)}" + when {
+            bluetooth < 60_000 -> ""
+            s.playedMs - bluetooth < 60_000 -> ", via Bluetooth"
+            else -> ", waarvan ${duration(bluetooth)} via Bluetooth"
+        }
+    }
 
     private fun counterText(): String? {
         val gained = (s.endCounter ?: return null) - (s.startCounter ?: return null)
