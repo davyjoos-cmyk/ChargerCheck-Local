@@ -59,6 +59,11 @@ class HudText(context: Context, attrs: AttributeSet? = null) : TextView(context,
             invalidate()
         }
 
+    init {
+        // Dialogen van Android leggen zelf een lettertype op; ook daar hoort dat van het spel.
+        typeface = Typeface.create(context.hudFont(), typeface?.style ?: Typeface.NORMAL)
+    }
+
     private val mark = Path()
     private val line = Paint(Paint.ANTI_ALIAS_FLAG)
     private var key = 0L
