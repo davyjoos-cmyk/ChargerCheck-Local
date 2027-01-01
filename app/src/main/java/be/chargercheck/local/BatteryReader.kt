@@ -17,6 +17,7 @@ class BatteryReader(private val context: Context, private val prefs: SharedPrefe
     val normalizer = CurrentNormalizer()
     private val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
     private val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    val soundWatch = SoundWatch(context)
     private val sysfsCycles: Int? by lazy { readSysfsCycles() }
 
     /** Capaciteit van een nieuwe batterij: zelf ingevuld, of zoals het toestel die opgeeft. */
@@ -88,7 +89,8 @@ class BatteryReader(private val context: Context, private val prefs: SharedPrefe
             systemTimeToFullMs = systemTimeToFull(charging),
             systemTimeLeftMs = systemTimeLeft(plug != 0),
             thermalStatus = if (Build.VERSION.SDK_INT >= 29) powerManager.currentThermalStatus else null,
-            screenOn = powerManager.isInteractive
+            screenOn = powerManager.isInteractive,
+            sound = soundWatch.now()
         )
     }
 

@@ -75,7 +75,8 @@ class LogPage(private val activity: MainActivity, root: ViewGroup) {
         if (running != null && date == null) list.addRow("Nu bezig", summary(running)) { details(running) }
         visible.take(limit).forEach { s ->
             val name = Hub.chargerLabel(s)?.let { "\n$it" } ?: ""
-            list.addRow(dateTime(s.start) + name, summary(s)) { details(s) }
+            val sound = if (s.playedMs >= SOUND_MS) "\nmet geluid" else ""
+            list.addRow(dateTime(s.start) + name + sound, summary(s)) { details(s) }
         }
         if (visible.size > limit) {
             list.addButton("Meer tonen (${visible.size - limit})", side = 20) {
@@ -200,5 +201,6 @@ class LogPage(private val activity: MainActivity, root: ViewGroup) {
 
     private companion object {
         const val PAGE = 30
+        const val SOUND_MS = 10 * 60_000L
     }
 }

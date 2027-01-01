@@ -34,7 +34,8 @@ class ChargerTest(
     val plug: Int = 0,
     val inputAmps: Double? = null,
     val inputVolts: Double? = null,
-    val screenOff: Boolean = false
+    val screenOff: Boolean = false,
+    val sound: Boolean = false
 )
 
 /** Resultaat van een experiment, in gewone tekst. */
@@ -256,7 +257,7 @@ class Store(context: Context) {
         .put("v", t.stats.volts).put("spread", t.stats.spreadPercent).put("dips", t.stats.dips)
         .put("level", t.stats.level).putOpt("temp", t.stats.temperature)
         .put("runs", t.runs).put("plug", t.plug).putOpt("inA", t.inputAmps).putOpt("inV", t.inputVolts)
-        .put("screenOff", t.screenOff)
+        .put("screenOff", t.screenOff).put("sound", t.sound)
 
     private fun testFrom(o: JSONObject) = ChargerTest(
         o.getLong("time"),
@@ -267,7 +268,7 @@ class Store(context: Context) {
             o.getDouble("spread"), o.getInt("dips"), o.getInt("level"), o.number("temp")
         ),
         o.optInt("runs", 1), o.optInt("plug"), o.number("inA"), o.number("inV"),
-        o.optBoolean("screenOff")
+        o.optBoolean("screenOff"), o.optBoolean("sound")
     )
 
     /** Versie 1.1 bewaarde alleen de naam van de lader. */
@@ -286,6 +287,8 @@ class Store(context: Context) {
         .put("offMah", d.offMah).put("offMs", d.offMs)
         .put("nightMah", d.nightMah).put("nightMs", d.nightMs).put("hotMs", d.hotMs)
         .put("netMah", JSONArray(d.netMah.toList())).put("netMs", JSONArray(d.netMs.toList()))
+        .put("soundMah", JSONArray(d.soundMah.toList())).put("soundMs", JSONArray(d.soundMs.toList()))
+        .put("nightSoundMs", d.nightSoundMs)
 
     private fun dayFrom(o: JSONObject) = Day(o.getInt("date")).apply {
         onMah = o.getDouble("onMah")
@@ -299,6 +302,11 @@ class Store(context: Context) {
             netMah[i] = o.optJSONArray("netMah")?.optDouble(i, 0.0) ?: 0.0
             netMs[i] = o.optJSONArray("netMs")?.optLong(i) ?: 0
         }
+        for (i in soundMs.indices) {
+            soundMah[i] = o.optJSONArray("soundMah")?.optDouble(i, 0.0) ?: 0.0
+            soundMs[i] = o.optJSONArray("soundMs")?.optLong(i) ?: 0
+        }
+        nightSoundMs = o.optLong("nightSoundMs", -1)
     }
 
     private fun toJson(d: DischargeRecord) = JSONObject()
@@ -339,6 +347,7 @@ class Store(context: Context) {
             .putOpt("charger", s.chargerId).put("confirmed", s.chargerConfirmed)
             .putOpt("throttled", s.throttledAtLevel).put("curve", curve)
             .put("on", toJson(s.screenOn)).put("off", toJson(s.screenOff))
+            .put("sound", JSONArray(s.soundMs.toList()))
             .putOpt("counter0", s.startCounter).putOpt("counter1", s.endCounter)
     }
 
@@ -363,6 +372,7 @@ class Store(context: Context) {
         throttledAtLevel = if (o.has("throttled")) o.getInt("throttled") else null
         read(screenOn, o.optJSONArray("on"))
         read(screenOff, o.optJSONArray("off"))
+        for (i in soundMs.indices) soundMs[i] = o.optJSONArray("sound")?.optLong(i) ?: 0
         startCounter = o.number("counter0")
         endCounter = o.number("counter1")
         val curve = o.getJSONArray("curve")

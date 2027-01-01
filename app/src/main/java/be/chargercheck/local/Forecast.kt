@@ -147,13 +147,18 @@ fun averageUse(days: List<Day>, fromDate: Int, untilDate: Int): Double? {
     return period.sumOf { it.onMah + it.offMah } / (ms / Session.HOUR_MS)
 }
 
-/** Laatste nacht tegenover de mediaan van de nachten ervoor, in mA. */
-fun nightComparison(days: List<Day>): Pair<Double, Double>? {
+/** Laatste nacht tegenover de mediaan van gelijkaardige nachten ervoor, in mA. [normal] is null met minder dan 3. */
+class NightComparison(val last: Double, val normal: Double?, val withSound: Boolean?) {
+    val restless: Boolean get() = normal != null && last > normal * 1.5 && last - normal > 15
+}
+
+/** Nachten met geluid worden alleen met nachten met geluid vergeleken, en stille met stille. */
+fun nightComparison(days: List<Day>): NightComparison? {
     val nights = days.filter { it.nightMs >= 3 * Session.HOUR_MS }.sortedByDescending { it.date }
-        .map { it.nightMah / (it.nightMs / Session.HOUR_MS) }
-    if (nights.size < 4) return null
-    val before = nights.drop(1).take(14).sorted()
-    return nights[0] to before[before.size / 2]
+    val last = nights.firstOrNull() ?: return null
+    fun rate(d: Day) = d.nightMah / (d.nightMs / Session.HOUR_MS)
+    val before = nights.drop(1).filter { it.nightWithSound == last.nightWithSound }.take(14).map(::rate).sorted()
+    return NightComparison(rate(last), if (before.size < 3) null else before[before.size / 2], last.nightWithSound)
 }
 
 // ---- Ontladingen ----
@@ -210,12 +215,22 @@ fun networkUse(days: List<Day>, screenOn: Boolean): Comparison? {
     }
     val wifi = rate(Network.WIFI) ?: return null
     val mobile = rate(Network.MOBILE) ?: return null
-    val least = minOf(wifi.second, mobile.second)
-    return Comparison(
-        wifi.first, mobile.first,
-        if (least >= 40) Confidence.HIGH else if (least >= 12) Confidence.MEDIUM else Confidence.LOW
-    )
+    return Comparison(wifi.first, mobile.first, confidenceOf(minOf(wifi.second, mobile.second)))
 }
+
+/** Verbruik in mA met het scherm uit, stil en met geluid, minstens 2 uur van elk. */
+fun soundUse(days: List<Day>, vararg kinds: Sound = arrayOf(Sound.DEVICE, Sound.BLUETOOTH)): Comparison? {
+    fun rate(vararg of: Sound): Pair<Double, Double>? {
+        val hours = days.sumOf { d -> of.sumOf { d.soundMs[it.ordinal] } } / Session.HOUR_MS
+        return if (hours < 2) null else days.sumOf { d -> of.sumOf { d.soundMah[it.ordinal] } } / hours to hours
+    }
+    val silent = rate(Sound.SILENT) ?: return null
+    val playing = rate(*kinds) ?: return null
+    return Comparison(silent.first, playing.first, confidenceOf(minOf(silent.second, playing.second)))
+}
+
+private fun confidenceOf(hours: Double) =
+    if (hours >= 40) Confidence.HIGH else if (hours >= 12) Confidence.MEDIUM else Confidence.LOW
 
 /** Punten voor de slijtagelijn, uit één soort bron: bronnen mengen geeft sprongen die geen slijtage zijn. */
 fun wearPoints(sessions: List<Session>, designMah: Int): List<Pair<Long, Double>> {

@@ -281,7 +281,8 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
         val r = Hub.history.last()
         val test = ChargerTest(
             System.currentTimeMillis(), c.id, port, cable, averageStats(stats), stats.size,
-            r.plug, r.maxInputAmps, r.maxInputVolts, screenOff
+            r.plug, r.maxInputAmps, r.maxInputVolts, screenOff,
+            r.sound != null && r.sound != Sound.SILENT
         )
         store.addTest(test)
         showResults()
@@ -363,6 +364,7 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
             else "Schommeling: ${number(s.spreadPercent, 0)} %",
             "Korte onderbrekingen: ${s.dips}".takeIf { s.dips > 0 },
             "Scherm: ${if (t.screenOff) "uit" else "aan, gedimd"}",
+            "Er speelde geluid tijdens het meten".takeIf { t.sound },
             "Batterij: ${s.level} %" + (s.temperature?.let { ", ${number(it, 1)} °C" } ?: ""),
             rated?.let {
                 "\n${number(s.watts * 100 / it, 0)} % van de opgegeven ${number(it, 0)} W. Dit is wat de batterij " +
@@ -709,8 +711,11 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
 
     val runsInBackground: Boolean get() = job?.phases?.any { it.screenOff } == true
 
-    /** Twee piepjes en een trilling: het scherm staat uit, dus kijken kan niet. */
+    private fun soundPlaying() = Hub.reader.soundWatch.now() != Sound.SILENT
+
+    /** Het scherm staat uit, dus kijken kan niet. Speelt er muziek, dan alleen trillen. */
     private fun signal() {
+        if (soundPlaying()) return vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 250, 500, 250, 500), -1))
         val tone = try {
             ToneGenerator(AudioManager.STREAM_MUSIC, 90)
         } catch (e: RuntimeException) {
@@ -718,10 +723,12 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
         }
         tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 400)
         statusText.postDelayed({ tone?.release() }, 1_000)
-        @Suppress("DEPRECATION")
-        (activity.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator)
-            .vibrate(VibrationEffect.createOneShot(500, VibrationEffect.DEFAULT_AMPLITUDE))
+        vibrate(VibrationEffect.createOneShot(500, VibrationEffect.DEFAULT_AMPLITUDE))
     }
+
+    @Suppress("DEPRECATION")
+    private fun vibrate(effect: VibrationEffect) =
+        (activity.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator).vibrate(effect)
 
     /** Begint de volgende fase, of wacht op de knop of op een andere kabel. */
     private fun prepare(j: Job) {
@@ -776,7 +783,8 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
                 progress.progress = run.elapsedMs.toInt()
                 if (run.stage == MeasureRun.Stage.SCREEN) {
                     statusText.text = "${j.phase.label}\n${signed(r.watts, 1)} W met het scherm aan\n\n" +
-                        "Zet nu het scherm uit met de aan/uit-knop. Je hoort een signaal en voelt een trilling als de " +
+                        "Zet nu het scherm uit met de aan/uit-knop. Je " +
+                        (if (soundPlaying()) "voelt drie trillingen" else "hoort een signaal en voelt een trilling") + " als de " +
                         "meting klaar is, meestal na 1 à 2 minuten."
                     return
                 }

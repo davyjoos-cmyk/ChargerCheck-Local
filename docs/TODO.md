@@ -127,6 +127,12 @@ Eén grafiekkaart op Live waarin je van grafiek wisselt, niet alles onder elkaar
 
 Alles hierboven zit in versie 1.2.
 
+## Muziek en Bluetooth
+
+- [x] 186 Muziek en Bluetooth in het logboek, per laadbeurt en per nacht
+- [x] 187 Nachten met en zonder geluid apart vergelijken, en tonen wat muziek per uur kost
+- [x] 188 Eindsignaal van een meting: alleen trillen als er muziek speelt
+
 ## Unreal-stijl op alle schermen
 
 Vervangt de aparte showmodus. Eigen shaders op de grafische chip, niet de echte Unreal Engine

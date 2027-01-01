@@ -301,6 +301,16 @@ class Day(val date: Int) {
     // Verbruik per soort netwerk, scherm uit en aan: zie [netIndex].
     val netMah = DoubleArray(4)
     val netMs = LongArray(4)
+
+    // Verbruik per soort geluid met het scherm uit, in de volgorde van [Sound].
+    val soundMah = DoubleArray(3)
+    val soundMs = LongArray(3)
+
+    /** Deel van de nacht met geluid; -1 als dat niet gemeten is (vóór versie 1.5). */
+    var nightSoundMs = -1L
+
+    /** Was dit een nacht met geluid? Een half uur inslapen met muziek telt ook mee. */
+    val nightWithSound: Boolean? get() = if (nightSoundMs < 0) null else nightSoundMs >= 30 * 60_000
 }
 
 enum class Network { UNKNOWN, NONE, WIFI, MOBILE }
@@ -314,23 +324,25 @@ fun netIndex(network: Network, screenOn: Boolean): Int? = when (network) {
 
 /**
  * Verdeelt het verbruik over scherm aan, scherm uit en nacht (0 tot 6 uur). Kijkt alleen naar
- * de ladingsteller bij elke wissel van scherm, netwerk of lader, dus er hoeft niets gepold te worden.
+ * de ladingsteller bij elke wissel van scherm, netwerk, geluid of lader, dus er hoeft niets gepold te worden.
  */
 class UsageMeter(
     private val dayOf: (Int) -> Day,
     private val onUse: (screenOn: Boolean, ms: Long) -> Unit = { _, _ -> }
 ) {
     private class Mark(
-        val clock: Long, val mah: Double, val screenOn: Boolean, val plugged: Boolean, val network: Network
+        val clock: Long, val mah: Double, val screenOn: Boolean, val plugged: Boolean, val network: Network,
+        val sound: Sound?
     )
 
     private var last: Mark? = null
 
     fun mark(
-        clock: Long, mah: Double?, screenOn: Boolean, plugged: Boolean, network: Network = Network.UNKNOWN
+        clock: Long, mah: Double?, screenOn: Boolean, plugged: Boolean, network: Network = Network.UNKNOWN,
+        sound: Sound? = null
     ) {
         val previous = last
-        last = mah?.let { Mark(clock, it, screenOn, plugged, network) }
+        last = mah?.let { Mark(clock, it, screenOn, plugged, network, sound) }
         if (previous == null || mah == null || previous.plugged) return
         val ms = clock - previous.clock
         val used = previous.mah - mah
@@ -351,6 +363,14 @@ class UsageMeter(
             val night = nightOverlap(previous.clock, clock)
             day.nightMs += night
             day.nightMah += used * night / ms
+            previous.sound?.let {
+                day.soundMah[it.ordinal] += used
+                day.soundMs[it.ordinal] += ms
+                // Een nacht die al liep voor het geluid gemeten werd, blijft onbekend.
+                if (night > 0 && (day.nightSoundMs >= 0 || day.nightMs == night)) {
+                    day.nightSoundMs = maxOf(day.nightSoundMs, 0) + if (it == Sound.SILENT) 0 else night
+                }
+            }
         }
     }
 

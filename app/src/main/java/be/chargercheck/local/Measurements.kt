@@ -31,7 +31,8 @@ data class Reading(
     val systemTimeToFullMs: Long? = null,
     val systemTimeLeftMs: Long? = null,
     val thermalStatus: Int? = null,
-    val screenOn: Boolean? = null
+    val screenOn: Boolean? = null,
+    val sound: Sound? = null
 ) {
     val plugged: Boolean get() = plug != 0
     val watts: Double? get() = if (volts != null && milliAmps != null) volts * milliAmps / 1000 else null
@@ -40,6 +41,9 @@ data class Reading(
     val capacityMah: Double?
         get() = if (remainingMah != null && level >= 20) remainingMah * 100 / level else null
 }
+
+/** Speelt er geluid, en langs waar? */
+enum class Sound { SILENT, DEVICE, BLUETOOTH }
 
 /** Een laadbeurt, van aansluiten tot uittrekken. */
 class Session(val start: Long, val startLevel: Int) {
@@ -77,6 +81,10 @@ class Session(val start: Long, val startLevel: Int) {
     // Vermogen met het scherm aan en uit, onder 75 % en zonder de opbouw van de eerste minuut.
     val screenOn = ScreenPart()
     val screenOff = ScreenPart()
+
+    /** Tijd per soort geluid, in de volgorde van [Sound]. */
+    val soundMs = LongArray(3)
+    val playedMs: Long get() = soundMs[Sound.DEVICE.ordinal] + soundMs[Sound.BLUETOOTH.ordinal]
 
     /** Stand van de ladingsteller van het toestel, in mAh. */
     var startCounter: Double? = null
@@ -185,6 +193,7 @@ class SessionTracker {
     private fun integrate(s: Session, a: Reading, b: Reading) {
         val dt = b.at - a.at
         if (dt <= 0 || dt > MAX_STEP_MS) return
+        b.sound?.let { s.soundMs[it.ordinal] += dt }
         val ma = mean(a.milliAmps, b.milliAmps) ?: return
         val watts = mean(a.watts, b.watts) ?: return
         if (b.full) {
