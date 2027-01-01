@@ -73,6 +73,7 @@ class SceneView(context: Context, private val backdrop: Boolean, private val onF
     private val boxes = arrayOfNulls<StageBox>(4)
     private var yaw = 0f
     private var yawSpeed = 0f
+    private var draggedAt = 0L
     var barScroll = 0f
         private set
     private var barSpeed = 0f
@@ -111,6 +112,7 @@ class SceneView(context: Context, private val backdrop: Boolean, private val onF
         val timeline = index == LOG
         stage.onDrag = { pixels ->
             if (timeline) moveBars(pixels) else yaw += pixels / width * 4.5f
+            draggedAt = SystemClock.uptimeMillis()
             wake()
         }
         stage.onRelease = { pixels ->
@@ -264,6 +266,12 @@ class SceneView(context: Context, private val backdrop: Boolean, private val onF
     private fun glide(dt: Float) {
         yaw += yawSpeed * dt
         yawSpeed *= exp(-dt * 2.2f)
+        if (yaw != 0f && SystemClock.uptimeMillis() - draggedAt > 2_500) {
+            // Langs de kortste weg terug, ook na enkele volle draaien.
+            val turn = (2 * Math.PI).toFloat()
+            yaw = (yaw - Math.round(yaw / turn) * turn) * exp(-dt * 1.5f)
+            if (abs(yaw) < 0.01f) yaw = 0f else activeUntil = maxOf(activeUntil, SystemClock.uptimeMillis() + 100)
+        }
         if (abs(barSpeed) > 20) {
             moveBars(barSpeed * dt)
             barSpeed *= exp(-dt * 3.5f)

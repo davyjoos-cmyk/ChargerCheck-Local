@@ -104,7 +104,7 @@ class StageView(context: Context, private val heightDp: Int) : View(context) {
             val left = f.corner == Corner.TOP_LEFT || f.corner == Corner.BOTTOM_LEFT
             val top = f.corner == Corner.TOP_LEFT || f.corner == Corner.TOP_RIGHT
             val room = width * if (middle) 0.5f else 0.42f
-            val big = sp(if (middle) 30f else 25f)
+            val big = sp(if (middle) 28f else 22f)
             val small = sp(13f)
             val x = if (middle) width / 2f else if (left) side else width - side
             val y = when {

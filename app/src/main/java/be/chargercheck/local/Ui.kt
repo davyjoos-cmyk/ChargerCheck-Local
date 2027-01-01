@@ -134,7 +134,10 @@ fun ViewGroup.addChips(options: List<String>, selected: Int, onSelect: (Int) -> 
     addView(row, block(8))
 }
 
-fun ViewGroup.addHeading(text: String) = addText(text, 18f, R.color.text_primary, side = 4, top = 24)
+fun ViewGroup.addHeading(text: String) = addText(text, 18f, R.color.text_primary, side = 4, top = 24).also {
+    // Leesbaar boven de 3D-beelden; op een effen achtergrond is dit niet te zien.
+    it.setShadowLayer(context.dp(5).toFloat(), 0f, 0f, context.getColor(R.color.black))
+}
 
 /** Tekst binnen een kaart, met dezelfde marges als de rijen. */
 fun ViewGroup.addNote(text: String, color: Int = R.color.text_secondary): TextView =

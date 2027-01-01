@@ -56,9 +56,9 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.update).setOnClickListener { updater.check() }
 
         live = LivePage(this, scene)
-        test = TestPage(this, below(R.id.test_content, 1, 235) { benchStage = it })
-        battery = BatteryPage(this, below(R.id.battery_content, 2, 235) { batteryStage = it })
-        log = LogPage(this, below(R.id.log_content, 3, 260) { logStage = it })
+        test = TestPage(this, below(R.id.test_content, 1, 270) { benchStage = it })
+        battery = BatteryPage(this, below(R.id.battery_content, 2, 245) { batteryStage = it })
+        log = LogPage(this, below(R.id.log_content, 3, 300) { logStage = it })
         test.onBusy = { scene?.frozen = it }
 
         pages = listOf(findViewById(R.id.page_live), findViewById(R.id.page_test),

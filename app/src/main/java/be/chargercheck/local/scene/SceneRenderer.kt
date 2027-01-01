@@ -658,7 +658,7 @@ class SceneRenderer(private val face: (top: Float) -> ByteBuffer) {
         /** Afstand tussen twee staven, en de hoogte van het zichtbare deel; nodig om een tik te vertalen. */
         const val BAR_STEP = 0.40f
         const val LOG_WIDTH = 4.2
-        const val LOG_HEIGHT = 2.9
+        const val LOG_HEIGHT = 3.7
 
         private const val MAX_BARS = 48
         private const val SPACING = 11.0
@@ -669,10 +669,10 @@ class SceneRenderer(private val face: (top: Float) -> ByteBuffer) {
 
         /** Per opstelling: kijkhoek, zichtbare hoogte, hoogte van het middelpunt en minimale breedte. */
         private val CAMERAS = listOf(
-            doubleArrayOf(.16, 3.55, -.05, 3.4),
-            doubleArrayOf(.24, 2.75, -.45, 4.4),
-            doubleArrayOf(.22, 2.4, -.45, 5.1),
-            doubleArrayOf(.13, LOG_HEIGHT, -.30, LOG_WIDTH)
+            doubleArrayOf(.16, 4.0, -.16, 3.5),
+            doubleArrayOf(.24, 3.5, -.02, 4.5),
+            doubleArrayOf(.22, 2.7, -.40, 5.2),
+            doubleArrayOf(.13, LOG_HEIGHT, -.27, LOG_WIDTH)
         )
 
         private val STEEL = doubleArrayOf(.56, .60, .62)
