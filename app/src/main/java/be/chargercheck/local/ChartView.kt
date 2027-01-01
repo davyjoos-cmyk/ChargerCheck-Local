@@ -6,6 +6,9 @@ import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.LinearGradient
+import android.graphics.Shader
+import android.os.SystemClock
 import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
@@ -24,7 +27,9 @@ class ChartStyle(
     /** Horizontale grenzen: hoogte en kleur. */
     val limits: List<Pair<Double, Int>> = emptyList(),
     /** Verticale lijn, bv. op "nu". */
-    val marker: Double? = null
+    val marker: Double? = null,
+    /** Hoeveel de x-as per seconde opschuift; de neonstijl laat de lijn dan vloeiend meelopen. */
+    val flow: Double = 0.0
 )
 
 /**
@@ -48,6 +53,10 @@ class ChartView(context: Context) : View(context) {
             invalidate()
         }
 
+    /** Gloeiende lijnen bij de Unreal-stijl. */
+    private val neon = context.themed(R.attr.cardBackground) == R.drawable.card_glass
+    private var shownAt = 0L
+
     private var touchX: Float? = null
     private var downX = 0f
     private var downY = 0f
@@ -57,6 +66,8 @@ class ChartView(context: Context) : View(context) {
     }
 
     private val path = Path()
+    private val fill = Path()
+    private val shade = Paint()
     private val dash = DashPathEffect(floatArrayOf(context.dp(6).toFloat(), context.dp(5).toFloat()), 0f)
     private val colors = intArrayOf(context.getColor(R.color.accent), context.getColor(R.color.second_line))
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -79,6 +90,7 @@ class ChartView(context: Context) : View(context) {
         xLabels: List<String>, emptyText: String, style: ChartStyle = ChartStyle(), xText: (Double) -> String
     ) {
         this.style = style
+        shownAt = SystemClock.uptimeMillis()
         this.first = first
         this.second = second
         this.xMin = xMin
@@ -181,8 +193,15 @@ class ChartView(context: Context) : View(context) {
             canvas.drawText(text, position, height - label.textSize * 0.3f, label)
         }
 
-        if (extra != null) draw(canvas, extra, colors[1], ::x) { (rightAxis ?: leftAxis).y(it, top, bottom) }
-        draw(canvas, main, colors[0], ::x) { leftAxis.y(it, top, bottom) }
+        // Het nieuwste punt schuift in één seconde naar binnen in plaats van te springen.
+        val late = if (neon && style.flow > 0) (1 - (SystemClock.uptimeMillis() - shownAt) / 1000.0).coerceIn(0.0, 1.0) else 0.0
+        val slide = late * style.flow
+        canvas.save()
+        canvas.clipRect(left, 0f, right, height.toFloat())
+        if (extra != null) draw(canvas, extra, colors[1], { x(it + slide) }, bottom) { (rightAxis ?: leftAxis).y(it, top, bottom) }
+        draw(canvas, main, colors[0], { x(it + slide) }, bottom) { leftAxis.y(it, top, bottom) }
+        canvas.restore()
+        if (late > 0 && isShown) postInvalidateDelayed(33)
 
         touchX?.let { touch ->
             val wanted = xMin + (touch.coerceIn(left, right) - left) / (right - left) * (xMax - xMin)
@@ -223,6 +242,32 @@ class ChartView(context: Context) : View(context) {
         canvas.drawText(text, px.coerceIn(half, maxOf(half, width - half)), label.textSize * 1.1f, label)
     }
 
+    /** Brede doorschijnende lijnen onder de echte lijn, en licht dat naar beneden uitdooft. */
+    private fun glow(canvas: Canvas, data: ChartLine, color: Int, start: Float, end: Pair<Float, Float>?, bottom: Float) {
+        // Alleen onder een lijn uit één stuk; met gaten zou de vulling oversteken.
+        if (end != null && !data.dashed && data.ys.none { it.isNaN() }) {
+            fill.set(path)
+            fill.lineTo(end.first, bottom)
+            fill.lineTo(start, bottom)
+            fill.close()
+            shade.shader = LinearGradient(0f, 0f, 0f, bottom, color and 0xFFFFFF or 0x58000000, color and 0xFFFFFF, Shader.TileMode.CLAMP)
+            canvas.drawPath(fill, shade)
+        }
+        val width = line.strokeWidth
+        for ((wide, alpha) in GLOW) {
+            line.strokeWidth = width * wide
+            line.alpha = alpha
+            canvas.drawPath(path, line)
+        }
+        if (end != null && !data.dashed) {
+            line.strokeWidth = width * 4.5f
+            line.alpha = 120
+            canvas.drawPoint(end.first, end.second, line)
+        }
+        line.strokeWidth = width
+        line.alpha = 255
+    }
+
     private inner class Axis(values: List<Double>, fromZero: Boolean, fixed: List<Double>? = null) {
         val ticks: List<Double> = if (fixed != null) {
             fixed
@@ -239,24 +284,34 @@ class ChartView(context: Context) : View(context) {
             (bottom - (value - ticks.first()) / (ticks.last() - ticks.first()) * (bottom - top)).toFloat()
     }
 
-    private fun draw(canvas: Canvas, data: ChartLine, color: Int, x: (Double) -> Float, y: (Double) -> Float) {
+    private fun draw(canvas: Canvas, data: ChartLine, color: Int, x: (Double) -> Float, bottom: Float, y: (Double) -> Float) {
         val limit = revealTo ?: Double.MAX_VALUE
         path.reset()
         var drawing = false
+        var start = 0f
+        var end: Pair<Float, Float>? = null
         for (i in data.xs.indices) {
             if (data.ys[i].isNaN() || data.xs[i] < xMin || data.xs[i] > limit) {
                 drawing = false
             } else if (drawing) {
                 path.lineTo(x(data.xs[i]), y(data.ys[i]))
+                end = x(data.xs[i]) to y(data.ys[i])
             } else {
                 path.moveTo(x(data.xs[i]), y(data.ys[i]))
+                start = x(data.xs[i])
                 drawing = true
             }
         }
         line.style = Paint.Style.STROKE
         line.color = color
         line.pathEffect = if (data.dashed) dash else null
+        if (neon) glow(canvas, data, color, start, end, bottom)
         canvas.drawPath(path, line)
         line.pathEffect = null
+    }
+
+    private companion object {
+        /** Breedte tegenover de lijn, en doorzichtigheid. */
+        val GLOW = listOf(8f to 14, 5f to 26, 2.8f to 60)
     }
 }

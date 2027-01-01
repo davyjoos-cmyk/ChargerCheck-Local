@@ -7,6 +7,18 @@
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:buttonStyle">@style/AppButton</item>
         <item name="android:alertDialogTheme">@style/AppDialog</item>
+        <item name="cardBackground">@drawable/card</item>
+        <item name="headerBackground">@color/card</item>
+    </style>
+
+    <!-- Glas en gloed boven de 3D-ruimte. -->
+    <style name="AppTheme.Unreal">
+        <item name="android:windowBackground">@color/black</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:buttonStyle">@style/AppButton.Unreal</item>
+        <item name="cardBackground">@drawable/card_glass</item>
+        <item name="headerBackground">@color/glass_header</item>
     </style>
 
     <style name="AppButton" parent="android:Widget.Material.Button">
@@ -15,6 +27,10 @@
         <item name="android:textSize">16sp</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <style name="AppButton.Unreal">
+        <item name="android:background">@drawable/button_glass</item>
     </style>
 
     <style name="AppDialog" parent="android:Theme.Material.Dialog.Alert">

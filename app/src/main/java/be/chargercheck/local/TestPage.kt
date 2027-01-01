@@ -15,6 +15,8 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import be.chargercheck.local.scene.Corner
+import be.chargercheck.local.scene.Figure
 import kotlin.math.abs
 
 /** Tabblad Testen: laders, poorten en kabels vergelijken, powerbanktest en experimenten. */
@@ -42,6 +44,9 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
         var unpluggedSeen = false
         val phase get() = phases[stats.size]
     }
+
+    /** Meldt dat een meting begint of eindigt: de 3D-beelden vallen dan stil. */
+    var onBusy: (Boolean) -> Unit = {}
 
     private val store get() = Hub.store
     private var job: Job? = null
@@ -766,6 +771,13 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
         statusText.text = "${phase.label}: meting start…"
     }
 
+    /** Cijfers boven de testbank. */
+    fun figures(r: Reading): List<Figure> = listOf(
+        Figure(Corner.TOP_LEFT, charger?.name ?: "Geen lader gekozen", port.ifEmpty { "lader" }),
+        Figure(Corner.TOP_RIGHT, "${signed(r.watts, 1)} W", if (r.plugged) "in de batterij" else "verbruik", R.color.accent),
+        Figure(Corner.BOTTOM_LEFT, cable.ifEmpty { "Kabel niet ingevuld" }, "kabel", R.color.text_secondary)
+    )
+
     fun update(r: Reading) {
         if (Powerbank.running) updatePowerbank()
         val j = job ?: return
@@ -846,6 +858,7 @@ class TestPage(private val activity: MainActivity, root: ViewGroup) {
     }
 
     private fun showBusy(busy: Boolean) {
+        onBusy(busy)
         statusCard.visibility = if (busy) View.VISIBLE else View.GONE
         form.visibility = if (busy) View.GONE else View.VISIBLE
     }

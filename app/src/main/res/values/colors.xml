@@ -15,4 +15,6 @@
     <color name="second_line">#8AB8FF</color>
     <color name="chip_on">#2C5340</color>
     <color name="chip_off">#2A302D</color>
+    <color name="black">#050808</color>
+    <color name="glass_header">#B30B1112</color>
 </resources>

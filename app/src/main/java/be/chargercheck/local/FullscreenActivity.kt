@@ -12,8 +12,11 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import be.chargercheck.local.scene.SceneView
+import be.chargercheck.local.scene.Style
 
 /** De gekozen grafiek liggend en schermvullend, met grote cijfers die van op afstand leesbaar zijn. */
 class FullscreenActivity : Activity() {
@@ -23,6 +26,7 @@ class FullscreenActivity : Activity() {
     private lateinit var watts: TextView
     private lateinit var amps: TextView
     private lateinit var heat: TextView
+    private var scene: SceneView? = null
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -32,13 +36,15 @@ class FullscreenActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
         Hub.init(this)
+        val unreal = Style.active(this)
+        if (unreal) setTheme(R.style.AppTheme_Unreal)
+        super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(getColor(R.color.background))
+            if (!unreal) setBackgroundColor(getColor(R.color.background))
             setPadding(dp(24), dp(12), dp(24), dp(12))
         }
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -64,7 +70,10 @@ class FullscreenActivity : Activity() {
         val holder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(holder, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         panel = ChartPanel(this, holder, compact = true)
-        setContentView(root)
+        val frame = FrameLayout(this)
+        frame.addView(root)
+        setContentView(frame)
+        if (unreal) scene = addScene(frame, backdrop = true)
         // Weg van de camera-uitsparing blijven, ook als de balken verborgen zijn.
         root.setOnApplyWindowInsetsListener { view, insets ->
             if (Build.VERSION.SDK_INT >= 28) insets.displayCutout?.let {
@@ -92,10 +101,12 @@ class FullscreenActivity : Activity() {
     override fun onStart() {
         super.onStart()
         handler.post(ticker)
+        scene?.start()
     }
 
     override fun onStop() {
         handler.removeCallbacks(ticker)
+        scene?.stop()
         Hub.flush()
         super.onStop()
     }
@@ -107,5 +118,10 @@ class FullscreenActivity : Activity() {
         heat.text = r.temperature?.let { "${number(it, 1)} °C" } ?: NONE
         heat.setTextColor(getColor(LivePage.temperatureColor(r.temperature)))
         panel.show()
+        scene?.let {
+            it.watts = (r.watts ?: 0.0).toFloat()
+            it.plugged = r.plugged
+            it.temperature = (r.temperature ?: 25.0).toFloat()
+        }
     }
 }

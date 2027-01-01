@@ -8,9 +8,14 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
+import be.chargercheck.local.scene.Corner
+import be.chargercheck.local.scene.Figure
+import be.chargercheck.local.scene.SceneView
+import be.chargercheck.local.scene.StageView
+import be.chargercheck.local.scene.Style
 
 /** Tabblad Live: alle actuele waarden, de grafiek en de stroomcorrectie. */
-class LivePage(private val activity: MainActivity) {
+class LivePage(private val activity: MainActivity, private val scene: SceneView?) {
     private val normalizer get() = Hub.reader.normalizer
     private var selfTest: ArrayList<Reading>? = null
 
@@ -19,6 +24,7 @@ class LivePage(private val activity: MainActivity) {
     private val power: TextView = activity.findViewById(R.id.power)
     private val speed: TextView = activity.findViewById(R.id.speed)
     private val dial = DialView(activity)
+    private val stage: StageView? = scene?.let { StageView(activity, 350) }
     private val panel = ChartPanel(activity, activity.findViewById(R.id.chart_holder))
 
     private val rows: ViewGroup = activity.findViewById(R.id.rows)
@@ -75,14 +81,40 @@ class LivePage(private val activity: MainActivity) {
     private val test = settings.addRow("Zelftest", "Starten") { startSelfTest() }
 
     init {
+        if (Style.supported(activity)) {
+            settings.addRow("Stijl", if (scene != null) "Unreal" else "Gewoon") {
+                Style.trying = false
+                Style.unreal = scene == null
+                activity.recreate()
+            }
+        }
+        if (scene != null) {
+            lateinit var rate: TextView
+            rate = settings.addRow("Beelden per seconde", "${Style.rate}") {
+                Style.rate = Style.RATES[(Style.RATES.indexOf(Style.rate) + 1) % Style.RATES.size]
+                rate.text = "${Style.rate}"
+            }
+            settings.addNote("Meer beelden bewegen vloeiender, maar verbruiken meer. Tijdens metingen staan de beelden stil.")
+        }
+    }
+
+    init {
         dial.gauge = Hub.prefs.getBoolean("gauge", false)
+        fun swap() {
+            dial.gauge = !dial.gauge
+            Hub.prefs.edit().putBoolean("gauge", dial.gauge).apply()
+            activity.refresh()
+        }
         activity.findViewById<ViewGroup>(R.id.dial_holder).apply {
             addView(dial)
-            setOnClickListener {
-                dial.gauge = !dial.gauge
-                Hub.prefs.edit().putBoolean("gauge", dial.gauge).apply()
-                activity.refresh()
-            }
+            setOnClickListener { swap() }
+        }
+        if (scene != null && stage != null) {
+            // De 3D-batterij vervangt de ring en de grote cijfers.
+            activity.findViewById<View>(R.id.main_figures).visibility = View.GONE
+            (warning.parent as ViewGroup).addView(stage, 1)
+            scene.attach(0, stage)
+            stage.onTap = { swap() }
         }
         activity.findViewById<View>(R.id.fullscreen).setOnClickListener {
             activity.startActivity(Intent(activity, FullscreenActivity::class.java))
@@ -166,6 +198,27 @@ class LivePage(private val activity: MainActivity) {
         val peak = if (r.plugged) Hub.tracker.current?.maxWatts ?: watts
         else Hub.history.filter { !it.plugged }.maxOfOrNull { Math.abs(it.watts ?: 0.0) } ?: 0.0
         dial.show(r.level, watts, maxOf(peak, Math.abs(watts)), time, caption, color)
+        if (scene != null) showStage(scene, r, maxOf(peak, Math.abs(watts)), time, caption)
+    }
+
+    private fun showStage(scene: SceneView, r: Reading, peak: Double, time: String, caption: String) {
+        scene.cockpit = dial.gauge
+        scene.peak = peak.toFloat()
+        scene.scaleTop = DialView.scaleFor(peak).toFloat()
+        val flow = "${signed(r.milliAmps, 0)} mA"
+        val heat = r.temperature?.let { "${number(it, 1)} °C" } ?: NONE
+        val heatColor = temperatureColor(r.temperature)
+        stage?.show(
+            if (dial.gauge) listOf(
+                Figure(Corner.MIDDLE, "${signed(r.watts, 1)} W", "piek ${number(peak, if (peak < 10) 1 else 0)} W", R.color.accent),
+                Figure(Corner.BOTTOM_LEFT, "${r.level} %", flow), Figure(Corner.BOTTOM_RIGHT, heat, "batterij", heatColor)
+            ) else listOf(
+                Figure(Corner.TOP_LEFT, "${r.level} %", "batterij"),
+                Figure(Corner.TOP_RIGHT, "${signed(r.watts, 1)} W", flow, R.color.accent),
+                Figure(Corner.BOTTOM_LEFT, heat, "temperatuur", heatColor),
+                Figure(Corner.BOTTOM_RIGHT, time, caption.ifEmpty { "status" })
+            )
+        )
     }
 
     private fun warnings(r: Reading): List<String> = listOfNotNull(

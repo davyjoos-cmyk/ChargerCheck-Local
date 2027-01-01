@@ -11,6 +11,10 @@ import android.view.ViewGroup
 import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import be.chargercheck.local.scene.Corner
+import be.chargercheck.local.scene.Figure
+import be.chargercheck.local.scene.SceneView
+import be.chargercheck.local.scene.StageView
 import java.text.DateFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -28,6 +32,9 @@ class LogPage(private val activity: MainActivity, root: ViewGroup) {
     private var selectedDate: Int? = null
     private var shownState = ""
     private var limit = PAGE
+
+    /** Laadbeurt die op de tijdlijn gekozen is. */
+    private var chosen: Session? = null
 
     init {
         root.addCard().apply {
@@ -158,6 +165,37 @@ class LogPage(private val activity: MainActivity, root: ViewGroup) {
         ).apply { setMargins(activity.dp(8), 0, activity.dp(8), activity.dp(4)) })
     }
 
+    /** Zet de beurten op de tijdlijn; nieuwste eerst, kleur volgens het gemiddelde vermogen. */
+    fun showStage(scene: SceneView, stage: StageView) {
+        val sessions = Hub.store.sessions.take(MAX_BARS)
+        scene.bars = FloatArray(sessions.size * 3) {
+            val s = sessions[it / 3]
+            when (it % 3) {
+                0 -> s.startLevel / 100f
+                1 -> s.endLevel / 100f
+                else -> (s.averageWatts / 40).toFloat().coerceIn(0f, 1f)
+            }
+        }
+        val s = chosen?.takeIf { it in sessions }
+        scene.barSelected = sessions.indexOf(s)
+        stage.show(
+            when {
+                sessions.isEmpty() -> listOf(Figure(Corner.TOP_LEFT, "Nog leeg", "laadbeurten verschijnen hier"))
+                s == null -> listOf(Figure(Corner.TOP_LEFT, "${sessions.size} beurten", "sleep, of tik op een staaf"))
+                else -> listOf(
+                    Figure(Corner.TOP_LEFT, dateTime(s.start), Hub.chargerLabel(s) ?: "lader onbekend"),
+                    Figure(Corner.TOP_RIGHT, "${s.startLevel} → ${s.endLevel} %", "${number(s.averageWatts, 1)} W, tik voor meer", R.color.accent)
+                )
+            }
+        )
+        stage.onTap = { x ->
+            val hit = scene.barAt(x)?.let(sessions::getOrNull)
+            if (hit != null && hit === chosen) details(hit) else chosen = hit
+            showStage(scene, stage)
+            scene.wake()
+        }
+    }
+
     private fun summary(s: Session) =
         "${s.startLevel} → ${s.endLevel} %\n${number(s.mah, 0)} mAh · ${duration(s.end - s.start)}"
 
@@ -201,6 +239,7 @@ class LogPage(private val activity: MainActivity, root: ViewGroup) {
 
     private companion object {
         const val PAGE = 30
+        const val MAX_BARS = 300
         const val SOUND_MS = 10 * 60_000L
     }
 }

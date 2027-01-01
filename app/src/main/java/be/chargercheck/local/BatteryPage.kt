@@ -138,6 +138,7 @@ class BatteryPage(private val activity: MainActivity, private val root: ViewGrou
         })
         addNetwork(card)
         addSound(card, capacity)
+        addStyle(card)
         card.addNote(
             if (Hub.autoLog) "Gemiddelde van de laatste 7 dagen met gegevens."
             else "Zet in het Logboek automatisch loggen aan om dit te meten."
@@ -182,6 +183,18 @@ class BatteryPage(private val activity: MainActivity, private val root: ViewGrou
                         "welk nummer."
                 ).joinToString("\n\n")
             )
+        }
+    }
+
+    private fun addStyle(card: ViewGroup) {
+        val use = styleUse(store.days.take(30))
+        card.addRow("Unreal-stijl, scherm aan", use?.let {
+            withConfidence("zonder ${number(it.first, 0)} mA, met ${number(it.second, 0)} mA", it.confidence)
+        } ?: "Vanaf 30 min van elk") {
+            activity.info("Unreal-stijl", "Verbruik met het scherm aan, zonder en met de 3D-beelden van deze app. Het stuk " +
+                "zonder is al je andere gebruik samen, dus dit is een ruwe vergelijking. Bij het laden telt tijd met " +
+                "3D-beelden niet mee in de vergelijking van scherm aan en uit.\n\nMinder verbruik: kies bij Live onder " +
+                "Instellingen minder beelden per seconde, of de stijl Gewoon.")
         }
     }
 
