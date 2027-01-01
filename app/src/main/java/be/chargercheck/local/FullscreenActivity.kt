@@ -1,6 +1,5 @@
 package be.chargercheck.local
 
-import android.app.Activity
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -17,9 +16,12 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import be.chargercheck.local.scene.SceneView
 import be.chargercheck.local.scene.Style
+import be.chargercheck.local.scene.HudActivity
+import be.chargercheck.local.scene.asValue
+import be.chargercheck.local.scene.newText
 
 /** De gekozen grafiek liggend en schermvullend, met grote cijfers die van op afstand leesbaar zijn. */
-class FullscreenActivity : Activity() {
+class FullscreenActivity : HudActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var panel: ChartPanel
     private lateinit var level: TextView
@@ -37,7 +39,7 @@ class FullscreenActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Hub.init(this)
-        val unreal = Style.active(this)
+        unreal = Style.active(this)
         if (unreal) setTheme(R.style.AppTheme_Unreal)
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -48,7 +50,7 @@ class FullscreenActivity : Activity() {
             setPadding(dp(24), dp(12), dp(24), dp(12))
         }
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        fun figure(color: Int) = TextView(this).also {
+        fun figure(color: Int) = newText(this).asValue().also {
             it.setTextColor(getColor(color))
             it.setAutoSizeTextTypeUniformWithConfiguration(16, 38, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
             it.maxLines = 1

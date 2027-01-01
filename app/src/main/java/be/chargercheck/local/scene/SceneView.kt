@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.PorterDuff
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -130,6 +131,7 @@ class SceneView(context: Context, private val backdrop: Boolean, private val onF
         changedAt = SystemClock.uptimeMillis()
         yaw = 0f
         yawSpeed = 0f
+        stages[index]?.reveal()
         wake()
     }
 
@@ -193,6 +195,15 @@ class SceneView(context: Context, private val backdrop: Boolean, private val onF
         if (width > 0) holder.setFixedSize((width * scale).toInt(), (height * scale).toInt())
     }
 
+    /**
+     * Maakt zelf de opening in het venster waar de 3D-beelden door te zien zijn. Android doet dat pas na een
+     * bevestiging die bij twee snelle wijzigingen van de resolutie kan wegvallen; dan bleef er een zwart vlak.
+     */
+    override fun dispatchDraw(canvas: Canvas) {
+        if (renderer.frames > 0) canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+        super.dispatchDraw(canvas)
+    }
+
     private fun slower() {
         val next = SCALES.firstOrNull { it < scale } ?: return
         scale = next
@@ -244,6 +255,7 @@ class SceneView(context: Context, private val backdrop: Boolean, private val onF
                 yaw, tiltX, tiltY, (now - pluggedAt) / 1000f, bars, barScroll, barSelected
             )
             requestRender()
+            stages[tab]?.tilt(tiltX, tiltY)
         }
         // Stilgezet: dit was het laatste beeld.
         if (frozen && !moving) return
@@ -323,6 +335,7 @@ class SceneView(context: Context, private val backdrop: Boolean, private val onF
             last = now
             scene.draw(state, this@SceneView.width, this@SceneView.height, dt)
             if (++frames == 20) post { Style.trying = false }
+            if (frames == 2) postInvalidate()
             // Blijft het toestel achter, dan een lagere resolutie.
             slow = if (dt * 1000 > expectedMs * 1.6 && dt < 1) slow + 1 else maxOf(0, slow - 2)
             if (slow > 25 && frames > 60) {
@@ -351,8 +364,8 @@ class SceneView(context: Context, private val backdrop: Boolean, private val onF
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textAlign = Paint.Align.CENTER
-            textSize = size * 0.068f
-            isFakeBoldText = true
+            textSize = size * 0.062f
+            typeface = context.hudDisplay()
         }
         val c = size / 2f
         for (i in 0..50) {

@@ -15,6 +15,8 @@ import be.chargercheck.local.scene.Corner
 import be.chargercheck.local.scene.Figure
 import be.chargercheck.local.scene.SceneView
 import be.chargercheck.local.scene.StageView
+import be.chargercheck.local.scene.asValue
+import be.chargercheck.local.scene.newText
 import java.text.DateFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -99,7 +101,7 @@ class LogPage(private val activity: MainActivity, root: ViewGroup) {
     private fun showCalendar(sessions: List<Session>) {
         calendar.removeAllViews()
         val header = LinearLayout(activity)
-        fun arrow(text: String, description: String, step: Int) = TextView(activity).apply {
+        fun arrow(text: String, description: String, step: Int) = newText(activity).apply {
             this.text = text
             contentDescription = description
             textSize = 24f
@@ -114,18 +116,19 @@ class LogPage(private val activity: MainActivity, root: ViewGroup) {
         }
         val size = activity.dp(48)
         header.addView(arrow("‹", "Vorige maand", -1), size, size)
-        header.addView(TextView(activity).apply {
+        header.addView(newText(activity).apply {
             text = SimpleDateFormat("LLLL yyyy", Locale.getDefault()).format(month.time)
             textSize = 16f
             gravity = Gravity.CENTER
             setTextColor(activity.getColor(R.color.text_primary))
+            asValue()
         }, LinearLayout.LayoutParams(0, size, 1f))
         header.addView(arrow("›", "Volgende maand", 1), size, size)
         calendar.addView(header)
 
         val counts = sessions.groupingBy { dateOf(it.start) }.eachCount()
         val grid = GridLayout(activity).apply { columnCount = 7 }
-        fun cell(text: String) = TextView(activity).also {
+        fun cell(text: String) = newText(activity).also {
             it.text = text
             it.gravity = Gravity.CENTER
             it.textSize = 14f

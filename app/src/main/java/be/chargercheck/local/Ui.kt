@@ -16,6 +16,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import be.chargercheck.local.scene.SceneView
 import be.chargercheck.local.scene.Style
+import be.chargercheck.local.scene.asTitle
+import be.chargercheck.local.scene.asValue
+import be.chargercheck.local.scene.newText
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -73,11 +76,12 @@ fun ViewGroup.addText(
     color: Int = R.color.text_secondary,
     side: Int = 0,
     top: Int = 0
-): TextView = TextView(context).also {
+): TextView = newText(context).also {
     it.text = text
     it.textSize = size
     it.setTextColor(context.getColor(color))
     it.setPadding(context.dp(side), 0, context.dp(side), 0)
+    if (size >= 18f) it.asTitle()
     addView(it, block(top))
 }
 
@@ -100,7 +104,7 @@ fun ViewGroup.addRow(label: String, value: String = NONE, onTap: (() -> Unit)? =
         row.setOnClickListener { onTap() }
     }
     addView(row)
-    return row.findViewById<TextView>(R.id.value).also { it.text = value }
+    return row.findViewById<TextView>(R.id.value).asValue().also { it.text = value }
 }
 
 private fun ViewGroup.block(top: Int) = LinearLayout.LayoutParams(
@@ -110,10 +114,10 @@ private fun ViewGroup.block(top: Int) = LinearLayout.LayoutParams(
 /** Rij keuzeknoppen; [onSelect] krijgt de gekozen plaats. */
 fun ViewGroup.addChips(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val row = LinearLayout(context).apply { isBaselineAligned = false }
-    val chips = options.map { TextView(context).apply { text = it } }
+    val chips = options.map { newText(context).apply { text = it } }
     fun mark(index: Int) = chips.forEachIndexed { i, chip ->
         chip.isSelected = i == index
-        chip.setBackgroundResource(if (i == index) R.drawable.chip_on else R.drawable.chip_off)
+        chip.setBackgroundResource(context.themed(if (i == index) R.attr.chipOn else R.attr.chipOff))
         chip.setTextColor(context.getColor(if (i == index) R.color.accent else R.color.text_secondary))
     }
     chips.forEachIndexed { i, chip ->

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <attr name="cardBackground" format="reference" />
+    <attr name="chipOn" format="reference" />
+    <attr name="chipOff" format="reference" />
     <attr name="headerBackground" format="reference|color" />
 </resources>

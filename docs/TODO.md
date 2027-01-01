@@ -164,6 +164,10 @@ Onderdelen:
 - [x] 179 Neongrafieken met gloeiende, vloeiend bewegende lijnen
 - [x] 180 Achtergrond met diepte die meebeweegt bij kantelen
 
+## Tekst in gamestijl
+
+- [x] 189 Alle tekst en panelen in gamestijl: eigen lettertypes (Chakra Petch en Orbitron, open licentie in docs/licenties), metalen verloop, gloed, schuine panelen en grote cijfers met 3D-diepte
+
 ## Aandachtspunt
 
 47, 48 en 65 meten zonder lader. De service doet dat nu niet; dan zo weinig mogelijk meten
