@@ -240,6 +240,7 @@ class SceneView(context: Context, private val backdrop: Boolean, private val onF
         lastFrame = nanos
         glide(dt)
 
+        if (renderer.frames < 3) Log.d(TAG, "vraag ${renderer.frames} $width backdrop $backdrop") // TIJDELIJK
         val goal = box(tab)
         val moving = now - changedAt < MOVE_MS
         val part = if (tab.toFloat() == from) 1f else (station(now) - from) / (tab - from)
@@ -336,6 +337,7 @@ class SceneView(context: Context, private val backdrop: Boolean, private val onF
             scene.draw(state, this@SceneView.width, this@SceneView.height, dt)
             if (++frames == 20) post { Style.trying = false }
             if (frames == 2) postInvalidate()
+            if (frames in listOf(1, 2, 10, 50)) Log.d(TAG, "beeld $frames ${this@SceneView.width}x${this@SceneView.height} schaal $scale backdrop $backdrop") // TIJDELIJK
             // Blijft het toestel achter, dan een lagere resolutie.
             slow = if (dt * 1000 > expectedMs * 1.6 && dt < 1) slow + 1 else maxOf(0, slow - 2)
             if (slow > 25 && frames > 60) {

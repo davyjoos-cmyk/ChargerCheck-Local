@@ -80,8 +80,9 @@ def day(): time.sleep(2); d=json.loads(sh(f'run-as {P} cat files/days.json'))[0]
 
 sh(f"pm grant {P} android.permission.POST_NOTIFICATIONS")
 sh('settings put secure immersive_mode_confirmations confirmed')
-time.sleep(4); bat(ac=1,status=2,temp=330); time.sleep(5); shot('01_live'); sh('input tap 540 800'); time.sleep(3); shot('02_cockpit'); sh('input tap 540 800'); sh('input swipe 500 1800 500 700 300'); time.sleep(2); shot('03_rijen')
-tap('Battery Temperature'); shot('04_dialoog'); tap('Sluiten',0); top(); tap('Volledig scherm'); time.sleep(5); shot('90_volledig'); tap('Sluiten',0); time.sleep(3); crash('live')
-for k in range(1): tap('Volledig scherm'); time.sleep(3); shot(f'9{k+1}_volledig'); tap('Sluiten',0); time.sleep(1)
-time.sleep(3); tab('Testen'); time.sleep(2); shot('05_testen'); tap('Kiezen'); shot('05b_keuze'); sh('input keyevent BACK'); time.sleep(1); sh('input swipe 500 1800 500 700 300'); time.sleep(1); shot('05c_testen'); tab('Batterij'); time.sleep(2); shot('06_batterij'); sh('input swipe 500 1800 500 500 300'); time.sleep(1); shot('07_batterij2'); tab('Logboek'); time.sleep(3); shot('08_logboek'); sh('input tap 540 750'); time.sleep(1.5); sh('input tap 540 750'); time.sleep(2); shot('09_details'); tap('Sluiten',0,True); sh('input swipe 500 1800 500 400 300'); time.sleep(1); shot('10_kalender'); crash('log')
+time.sleep(4); bat(ac=1,status=2,temp=330); time.sleep(5)
+def lg(n):
+    print('NET',n); [print('NET',l[6:150]) for l in subprocess.run(['adb','logcat','-d','-v','time','-s','ChargerCheck'],capture_output=True,text=True).stdout.splitlines()[-14:]]; subprocess.run(['adb','logcat','-c'])
+for k in range(3):
+    tap('Volledig scherm'); time.sleep(2); shot(f'{k}a'); time.sleep(5); shot(f'{k}b'); time.sleep(6); shot(f'{k}c'); lg(k); tap('Sluiten',0); time.sleep(4); shot(f'{k}d'); lg('terug')
 crash('eind'); print('KLAAR zonder crash')
